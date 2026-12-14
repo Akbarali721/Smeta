@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{{ _("ShNK kalkulyator") }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ _("ShNK bo'yicha ish narxi") }}</h1>
+  <p class="muted">{{ _("Hududni, ish turini va hajmni tanlang. Dastur smeta-resurs normasi bo'yicha mehnat sarfi, material sarfi va narxni hisoblaydi.") }}</p>
+  {% if errors %}
+  <div class="alert error"><ul>{% for e in errors %}<li>{{ _(e) }}</li>{% endfor %}</ul></div>
+  {% endif %}
+  <form class="form" method="get" action="/">
+    <label>{{ _("Hudud") }}
+      <select name="region">
+        {% for r, rate in regions.items() %}
+        <option value="{{ r }}" {% if r == f.region %}selected{% endif %}>{{ _(r) }} — {{ rate|money }} {{ _("so'm/soat") }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>{{ _("Ish turi") }}
+      <select name="code" id="code">
+        <optgroup label="{{ _('Beton va temir-beton (SRN 4.02.06) — hajm m³ da') }}">
+        {% for n in norms if n.group == "beton" %}
+          <option value="{{ n.code }}" {% if n.code == f.code %}selected{% endif %}>{{ n.code }} — {{ norm_name(n) }}</option>
+        {% endfor %}
+        </optgroup>
+        <optgroup label="{{ _('Metall konstruksiyalar (SRN 4.02.09) — hajm tonnada') }}">
+        {% for n in norms if n.group == "metall" %}
+          <option value="{{ n.code }}" {% if n.code == f.code %}selected{% endif %}>{{ n.code }} — {{ norm_name(n) }}</option>
+        {% endfor %}
+        </optgroup>
+      </select>
+    </label>
+    <div class="grid3">
+      <label>{{ _("Hajm") }}
+        <input name="volume" value="{{ f.volume }}" placeholder="{{ _('Masalan: 120') }}" required>
+      </label>
+      <label>{{ _("O'lchov birligi") }}
+        <select name="measure" id="measure">
+          <option value="m2" {% if f.measure != "m3" %}selected{% endif %}>{{ _("m² (maydon)") }}</option>
+          <option value="m3" {% if f.measure == "m3" %}selected{% endif %}>{{ _("m³ (hajm)") }}</option>
+        </select>
+      </label>
+      <label>{{ _("Qalinlik, mm (m² uchun)") }}
+        <input name="thickness" id="thickness" value="{{ f.thickness }}" placeholder="{{ _('Masalan: 200') }}">
+      </label>
+    </div>
+    <p class="muted small">{{ _("Beton ishlarida maydon (m²) × qalinlik = hajm (m³). Metall ishlari tonnada kiritiladi.") }}</p>
+    <div class="grid3">
+      <label>{{ _("Beton narxi, so'm/m³") }}
+        <input name="concrete_price" value="{{ f.concrete_price }}" placeholder="{{ _('ixtiyoriy') }}">
+      </label>
+      <label>{{ _("Armatura narxi, so'm/t") }}
+        <input name="rebar_price" value="{{ f.rebar_price }}" placeholder="{{ _('ixtiyoriy') }}">
+      </label>
+      <label>{{ _("Po'lat konstruksiya, so'm/t") }}
+        <input name="steel_price" value="{{ f.steel_price }}" placeholder="{{ _('ixtiyoriy') }}">
+      </label>
+    </div>
+    <div class="grid3">
+      <label>{{ _("Brigadir ustamasi, %") }}
+        <input name="markup" value="{{ f.markup }}" placeholder="25">
+      </label>
+      <label>{{ _("Brigada taklif qilgan narx, so'm (1 birlik uchun)") }}
+        <input name="offered" value="{{ f.offered }}" placeholder="{{ _('ixtiyoriy, masalan 250000') }}">
+      </label>
+    </div>
+    <p class="muted small">{{ _("Taklif narxi siz kiritgan birlikda: m² tanlansa 1 m² uchun, m³ tanlansa 1 m³ uchun, metallda 1 t uchun.") }}</p>
+    <div class="actions"><button type="submit">{{ _("Hisoblash") }}</button></div>
+  </form>
+</section>
+
+{% if calc %}
+{% set U = _(calc.norm.unit) %}
+<section class="card">
+  <h2>{{ calc.norm.code }} — {{ norm_name(calc.norm) }}</h2>
+  <div class="alert ok"><strong>{{ _("Umumiy narx:") }} {{ calc.total|money }} {{ _("so'm") }}</strong> ({{ _("QQSsiz") }}) — {{ calc.volume|qty }} {{ U }}{% if conversion %} ({{ conversion }}){% endif %}, 1 {{ U }} = {{ calc.unit_price|money }} {{ _("so'm") }}</div>
+  <p class="muted small">{{ _("Manba:") }} {{ calc.norm.source }}. {{ _("Norma {base} {unit} uchun berilgan.").format(base=calc.norm.base|qty, unit=U) }} {{ _("Hudud:") }} {{ _(calc.region) }}, {{ _("stavka") }} {{ calc.rate|money }} {{ _("so'm/soat") }} ({{ _(period) }}, {{ _("ijtimoiy soliq 12% bilan") }}).</p>
+  {% if brigade %}
+  {% set BU = _(brigade.unit) %}
+  <h3>{{ _("Brigada narxi (faqat ish, materiallarsiz)") }}</h3>
+  <table class="table compact">
+    <tr><td>{{ _("ShNK bo'yicha ish haqi") }}</td><td class="num">{{ brigade.labor_cost|money }}</td></tr>
+    <tr><td>{{ _("Brigadir ustamasi") }} ({{ brigade.markup_pct|qty }}%)</td><td class="num">{{ brigade.markup_amount|money }}</td></tr>
+    <tr class="grand"><td>{{ _("Brigada narxi, jami") }}</td><td class="num">{{ brigade.total|money }}</td></tr>
+    <tr><td>{{ _("1 {unit} uchun").format(unit=BU) }}</td><td class="num">{{ brigade.unit_price|money }}</td></tr>
+    {% if brigade.offered is not none %}
+    <tr><td>{{ _("Brigada taklifi: 1 {unit} uchun").format(unit=BU) }}</td><td class="num">{{ brigade.offered|money }}</td></tr>
+    <tr><td>{{ _("Brigada taklifi, jami") }}</td><td class="num">{{ brigade.offered_total|money }}</td></tr>
+    {% endif %}
+  </table>
+  {% if brigade.verdict %}
+  <p class="alert {{ 'ok' if brigade.verdict == "me'yorida" else 'warn' }}">
+    {{ _("Taklif ShNK narxidan {pct}% farq qiladi —").format(pct='%+.1f'|format(brigade.diff_pct|float)) }}
+    {% if brigade.verdict == "me'yorida" %}<strong>{{ _("me'yorida") }}</strong> {{ _("(±15% oralig'ida).") }}
+    {% elif brigade.verdict == "qimmat" %}<strong>{{ _("qimmat") }}</strong>. {{ _("Narxni pasaytirish bo'yicha gaplashish mumkin.") }}
+    {% else %}<strong>{{ _("juda arzon") }}</strong>. {{ _("Sifat, muddat va ishchilar soniga e'tibor bering.") }}{% endif %}
+  </p>
+  {% endif %}
+  <h3>{{ _("Batafsil hisob") }}</h3>
+  {% endif %}
+  <table class="table">
+    <thead><tr><th>{{ _("Resurs") }}</th><th>{{ _("O'lch.") }}</th><th class="num">{{ _("Norma") }} ({{ calc.norm.base|qty }} {{ U }})</th><th class="num">{{ _("Hajmga") }} ({{ calc.volume|qty }} {{ U }})</th><th class="num">{{ _("Narx, so'm") }}</th><th class="num">{{ _("Summa, so'm") }}</th></tr></thead>
+    <tbody>
+      <tr class="section"><td colspan="6">{{ _("Mehnat sarfi") }}</td></tr>
+      <tr><td>{{ _("Qurilish ishchilari") }}</td><td>{{ _("kishi-soat") }}</td><td class="num">{{ calc.norm.workers|qty }}</td><td class="num">{{ calc.workers_hours|qty }}</td><td class="num">{{ calc.rate|money }}</td><td class="num">{{ calc.labor_cost|money }}</td></tr>
+      <tr><td>{{ _("Mashinistlar") }} <span class="src">{{ _("(mashina narxiga kiradi, alohida hisoblanmaydi)") }}</span></td><td>{{ _("kishi-soat") }}</td><td class="num">{{ calc.norm.machinists|qty }}</td><td class="num">{{ calc.machinists_hours|qty }}</td><td class="num">—</td><td class="num">—</td></tr>
+      <tr class="section"><td colspan="6">{{ _("Asosiy materiallar") }}</td></tr>
+      {% for m in calc.materials %}
+      <tr {% if m.price is none %}class="missing"{% endif %}><td>{{ _(m.name) }}</td><td>{{ _(m.unit) }}</td>
+        <td class="num">{{ norm_qty[m.name]|qty }}</td>
+        <td class="num">{{ m.qty|qty }}</td>
+        <td class="num">{% if m.price is none %}<span class="src missing">{{ _("kiritilmagan") }}</span>{% else %}{{ m.price|money }}{% endif %}</td>
+        <td class="num">{{ m.amount|money }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <table class="table compact">
+    <tr><td>{{ _("Ish haqi") }}</td><td class="num">{{ calc.labor_cost|money }}</td></tr>
+    <tr><td>{{ _("Materiallar") }}</td><td class="num">{{ calc.materials_cost|money }}</td></tr>
+    <tr class="grand"><td>{{ _("Jami (QQSsiz)") }}</td><td class="num">{{ calc.total|money }}</td></tr>
+    <tr><td>{{ _("1 {unit} narxi").format(unit=U) }}</td><td class="num">{{ calc.unit_price|money }}</td></tr>
+  </table>
+  {% if calc.missing_prices %}
+  <p class="alert warn">{{ _("Narxi kiritilmagan:") }} {% for m in calc.missing_prices %}{{ _(m) }}{% if not loop.last %}, {% endif %}{% endfor %}. {{ _("Bu materiallar jamiga qo'shilmadi.") }}</p>
+  {% endif %}
+  <p class="muted small">{{ _("Hisobga kirmagan: mashina va mexanizmlar narxi, opalubka yog'ochi, mix, sim, elektrod kabi yordamchi materiallar, transport, ustama va QQS. Normalar 2023-yildan majburiy emas, tavsiyaviy asos sifatida ishlatiladi.") }}</p>
+</section>
+{% endif %}
+<script>
+  // Ish turi tanlanganda odatiy qalinlikni qo'yish; metall ishlarida birlikni yashirish
+  const defs = {{ thick_defaults|tojson }};
+  const code = document.getElementById("code"), th = document.getElementById("thickness"),
+        ms = document.getElementById("measure");
+  function sync() {
+    const metal = code.value.startsWith("09-");
+    ms.disabled = metal; th.disabled = metal;
+    if (!metal && defs[code.value] && !th.dataset.touched) th.value = defs[code.value];
+  }
+  th.addEventListener("input", () => th.dataset.touched = "1");
+  code.addEventListener("change", () => { delete th.dataset.touched; th.value = ""; sync(); });
+  sync();
+</script>
+{% endblock %}

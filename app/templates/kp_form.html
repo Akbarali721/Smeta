@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ _("KP — smeta №") }} {{ e.id }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ _("Tijorat taklifi: smeta №") }} {{ e.id }}</h1>
+  <p class="muted">{{ e.object_name }}. {{ _("KP'da mijoz faqat yakuniy narxlarni ko'radi: tannarx, yetkazib beruvchi va ustama foizi ko'rsatilmaydi.") }}</p>
+  {% if t.status == 'draft' %}
+  <p class="alert warn">{{ _("Bu smetada narxi topilmagan materiallar bor. KP yaratishdan oldin") }} <a href="/smeta/{{ e.id }}">{{ _("smetani to'ldiring") }}</a>.</p>
+  {% else %}
+  <form class="form" method="get" action="/smeta/{{ e.id }}/kp">
+    <label>{{ _("Mijoz (kompaniya nomi)") }}
+      <input name="client" required placeholder="{{ _('Masalan: “Namuna Qurilish” MChJ') }}">
+    </label>
+    <label>{{ _("Taklif amal qilish muddati (kun)") }}
+      <input name="days" type="number" min="1" max="365" value="15">
+    </label>
+    <label>{{ _("To'lov shartlari") }}
+      <input name="payment" placeholder="{{ _('Masalan: 30% oldindan, 70% yetkazib berilgach') }}">
+    </label>
+    <label>{{ _("Yetkazib berish shartlari") }}
+      <input name="delivery" placeholder="{{ _('Masalan: obyektgacha, 10 ish kuni ichida') }}">
+    </label>
+    <div class="actions"><button type="submit">{{ _("KP'ni ko'rish") }}</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

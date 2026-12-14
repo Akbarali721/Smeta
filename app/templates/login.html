@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Kirish") if mode == "login" else _("Birinchi sozlash") }}{% endblock %}
+{% block content %}
+<section class="card login">
+  {% if mode == "setup" %}
+  <h1>{{ _("Birinchi sozlash") }}</h1>
+  <p class="muted">{{ _("Administrator uchun login va parol o'ylab toping. Keyin dasturga faqat shu login bilan kirish mumkin bo'ladi.") }}</p>
+  {% else %}
+  <h1>{{ _("Kirish") }}</h1>
+  {% endif %}
+  {% if errors %}<div class="alert error"><ul>{% for e in errors %}<li>{{ _(e) }}</li>{% endfor %}</ul></div>{% endif %}
+  <form class="form" method="post" action="{{ '/sozlash' if mode == 'setup' else '/kirish' }}">
+    <label>{{ _("Login") }}
+      <input name="username" value="{{ username }}" autocomplete="username" required autofocus>
+    </label>
+    <label>{{ _("Parol") }}
+      <input type="password" name="password" autocomplete="{{ 'new-password' if mode == 'setup' else 'current-password' }}" required>
+    </label>
+    {% if mode == "setup" %}
+    <label>{{ _("Parolni takrorlang") }}
+      <input type="password" name="password2" autocomplete="new-password" required>
+    </label>
+    <p class="muted small">{{ _("Parol kamida 8 belgidan iborat bo'lishi kerak") }}</p>
+    {% else %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% endif %}
+    <div class="actions"><button type="submit">{{ _("Kirish") if mode == "login" else _("Saqlash va kirish") }}</button></div>
+  </form>
+</section>
+{% endblock %}

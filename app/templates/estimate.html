@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Smeta №") }} {{ e.id }}{% endblock %}
+{% block content %}
+{% set editable = e.status != 'approved' %}
+<section class="card">
+  <div class="head-row">
+    <div>
+      <h1>{{ _("Smeta №") }} {{ e.id }} — {{ e.object_name }}</h1>
+      <p class="muted">{{ e.created_at }} · {{ _("transport") }} {{ rates.transport_pct }}% · {{ _("ustama") }} {{ rates.markup_pct }}% · {{ _("QQS") }} {{ rates.vat_pct }}%</p>
+    </div>
+    <span class="badge {{ e.status }}">{{ _(STATUS_LABELS[e.status]) }}</span>
+  </div>
+
+  {% if t.missing %}
+  <p class="alert warn">{{ _("{n} ta materialning narxi bazada topilmadi. Narxini jadvalda kiriting va \"Narxlarni saqlash\" tugmasini bosing. Hamma narx kiritilmaguncha smeta qoralama bo'lib qoladi.").format(n=t.missing|length) }}</p>
+  {% endif %}
+
+  <div class="actions">
+    <a class="btn" href="/smeta/{{ e.id }}/smeta.xlsx">{{ _("Smetani Excel'da yuklab olish") }}</a>
+    {% if t.status == 'calculated' %}
+    <a class="btn" href="/smeta/{{ e.id }}/kp">{{ _("Tijorat taklifi (KP) yaratish") }}</a>
+    {% endif %}
+    {% if e.status == 'calculated' %}
+    <form method="post" action="/smeta/{{ e.id }}/tasdiqlash"><button class="ghost" type="submit">{{ _("Tasdiqlash") }}</button></form>
+    {% endif %}
+    <form method="post" action="/smeta/{{ e.id }}/nusxa"><button class="ghost" type="submit">{{ _("Nusxa olish") }}</button></form>
+  </div>
+</section>
+
+<section class="card">
+  <form method="post" action="/smeta/{{ e.id }}/narxlar">
+  <table class="table">
+    <thead>
+      <tr><th>№</th><th>{{ _("Material") }}</th><th>{{ _("O'lch.") }}</th><th class="num">{{ _("Miqdor") }}</th><th class="num">{{ _("Narx, so'm") }}</th><th class="num">{{ _("Summa, so'm") }}</th><th>{{ _("Narx manbai") }}</th></tr>
+    </thead>
+    <tbody>
+    {% set ns = namespace(section=None) %}
+    {% for l in lines %}
+      {% set sec = l.section or "Bo'limsiz" %}
+      {% if sec != ns.section %}
+        {% set ns.section = sec %}
+        <tr class="section"><td colspan="5">{{ _(sec) if sec == "Bo'limsiz" else sec }}</td><td class="num">{{ t.sections[sec]|money }}</td><td></td></tr>
+      {% endif %}
+      <tr class="{{ 'missing' if l.price is none else '' }}">
+        <td>{{ loop.index }}</td>
+        <td>{{ l.name }}{% if l.source == 'fuzzy' %}<div class="muted small">{{ _("bazada:") }} {{ l.matched_name }}</div>{% endif %}</td>
+        <td>{{ l.unit }}</td>
+        <td class="num">{{ l.qty|qty }}</td>
+        <td class="num">
+          {% if editable and l.source in ('missing', 'fuzzy', 'manual') %}
+            <input class="price" name="price_{{ l.id }}" inputmode="decimal" value="{{ '' if l.price is none else l.price }}" placeholder="{{ _('narx') }}">
+          {% else %}{{ l.price|money }}{% endif %}
+        </td>
+        <td class="num">{{ (l.amount if l.price is not none else none)|money }}</td>
+        <td><span class="src {{ l.source }}">{{ _(SOURCE_LABELS[l.source]) }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if editable %}
+  <div class="actions"><button type="submit">{{ _("Narxlarni saqlash") }}</button></div>
+  {% endif %}
+  </form>
+</section>
+
+<section class="card totals">
+  <table class="table compact">
+    <tr><td>{{ _("Materiallar jami") }}</td><td class="num">{{ t.materials|money }}</td></tr>
+    <tr><td>{{ _("Transport xarajatlari") }} {{ rates.transport_pct }}%</td><td class="num">{{ t.transport|money }}</td></tr>
+    <tr><td>{{ _("Ustama") }} {{ rates.markup_pct }}%</td><td class="num">{{ t.markup|money }}</td></tr>
+    <tr><td>{{ _("QQS") }} {{ rates.vat_pct }}%</td><td class="num">{{ t.vat|money }}</td></tr>
+    <tr class="grand"><td>{{ _("Umumiy jami") }}{% if t.missing %} <span class="src missing">{{ _("(to'liq emas)") }}</span>{% endif %}</td><td class="num">{{ t.total|money }}</td></tr>
+  </table>
+  <p class="muted">{{ words }}</p>
+</section>
+{% endblock %}

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Smeta{% endblock %} — {{ _("Smeta") }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar no-print">
+    <a class="brand" href="/">{{ _("Smeta") }}</a>
+    {% if user %}
+    <nav>
+      <a href="/">{{ _("ShNK kalkulyator") }}</a>
+      <a href="/smetalar">{{ _("Smetalar") }}</a>
+      <a href="/narxlar">{{ _("Narx bazasi") }}</a>
+      <a href="/sozlamalar">{{ _("Sozlamalar") }}</a>
+    </nav>
+    {% endif %}
+    <div class="lang">
+      {% if user %}
+      <span class="who">{{ user.username }}</span>
+      <form method="post" action="/chiqish"><button class="link" type="submit">{{ _("Chiqish") }}</button></form>
+      {% endif %}
+      <a href="/til/uz" class="{{ 'active' if lang == 'uz' else '' }}">UZ</a>
+      <a href="/til/ru" class="{{ 'active' if lang == 'ru' else '' }}">RU</a>
+    </div>
+  </header>
+  <main class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

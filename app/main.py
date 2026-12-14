@@ -1,0 +1,470 @@
+"""Smeta veb-sayti: Excel materiallar ro'yxatidan smeta va tijorat taklifi (KP)."""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from urllib.parse import urlparse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from . import auth, db
+from .i18n import COOKIE, LANGS, lang_of, tr
+from .domain.calculator import calculate, client_price
+from .domain.models import money
+from .domain.norms import DEFAULT_MARKUP, DEFAULT_REGION, brigade_quote, NORMS, NORMS_BY_CODE, RATES_PERIOD, REGION_RATES, calculate_work
+from .domain.words import amount_in_words
+from .services.excel_reader import ExcelError, lines_template, parse_decimal, prices_template, read_lines, read_prices
+from .services.exporters import SOURCE_LABELS, build_estimate_xlsx
+from .services.price_book import PriceBook
+
+APP_DIR = Path(__file__).resolve().parent
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+STATUS_LABELS = {"draft": "Qoralama", "calculated": "Hisoblangan", "approved": "Tasdiqlangan"}
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db.init_db()
+    with db.connect() as con:
+        auth.init(con)
+    yield
+
+
+app = FastAPI(title="Smeta", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
+def _i18n_context(request: Request) -> dict:
+    lang = lang_of(request)
+    return {"lang": lang, "_": lambda text: tr(text, lang), "norm_name": lambda n: n.title(lang),
+            "user": getattr(request.state, "user", None)}
+
+
+templates = Jinja2Templates(directory=APP_DIR / "templates", context_processors=[_i18n_context])
+
+
+def fmt_money(value) -> str:
+    if value is None:
+        return "—"
+    q = Decimal(value).quantize(Decimal("0.01"))
+    whole, frac = f"{q:.2f}".split(".")
+    sign = "-" if whole.startswith("-") else ""
+    whole = whole.lstrip("-")
+    groups = []
+    while whole:
+        groups.insert(0, whole[-3:])
+        whole = whole[:-3]
+    return f"{sign}{' '.join(groups)},{frac}"
+
+
+def fmt_qty(value) -> str:
+    text = format(Decimal(value).normalize(), "f")
+    return text.replace(".", ",")
+
+
+templates.env.filters["money"] = fmt_money
+templates.env.filters["qty"] = fmt_qty
+templates.env.globals["STATUS_LABELS"] = STATUS_LABELS
+templates.env.globals["SOURCE_LABELS"] = SOURCE_LABELS
+
+
+def _download(data: bytes, filename: str) -> Response:
+    return Response(data, media_type=XLSX, headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
+
+
+def _load(con, estimate_id: int):
+    estimate = db.get_estimate(con, estimate_id)
+    if not estimate:
+        raise HTTPException(404, "Smeta topilmadi")
+    lines = db.estimate_lines(con, estimate_id)
+    rates = db.estimate_rates(estimate)
+    return estimate, lines, rates, calculate(lines, rates)
+
+
+# --- Bosh sahifa va smeta yaratish -------------------------------------------
+
+@app.get("/smetalar", response_class=HTMLResponse)
+def index(request: Request):
+    with db.connect() as con:
+        return templates.TemplateResponse(request, "index.html", {
+            "estimates": db.list_estimates(con),
+            "price_count": len(db.active_prices(con)),
+            "errors": [], "object_name": "",
+        })
+
+
+@app.get("/shablon/materiallar.xlsx")
+def download_lines_template():
+    return _download(lines_template(), "materiallar_shablon.xlsx")
+
+
+@app.get("/shablon/narxlar.xlsx")
+def download_prices_template():
+    return _download(prices_template(), "narxlar_shablon.xlsx")
+
+
+@app.post("/smeta", response_class=HTMLResponse)
+async def create_estimate(request: Request, object_name: str = Form(...), file: UploadFile = File(...)):
+    data = await file.read()
+    try:
+        lines, errors = read_lines(data)
+    except ExcelError as exc:
+        lines, errors = [], [str(exc)]
+    with db.connect() as con:
+        if errors:
+            return templates.TemplateResponse(request, "index.html", {
+                "estimates": db.list_estimates(con), "price_count": len(db.active_prices(con)),
+                "errors": errors, "object_name": object_name,
+            }, status_code=400)
+        priced = PriceBook(db.price_items(con)).price_lines(lines)
+        rates = db.current_rates(con)
+        totals = calculate(priced, rates)
+        estimate_id = db.create_estimate(con, object_name.strip() or "Nomsiz obyekt", priced, rates, totals.status)
+    return RedirectResponse(f"/smeta/{estimate_id}", status_code=303)
+
+
+@app.get("/smeta/{estimate_id}", response_class=HTMLResponse)
+def show_estimate(request: Request, estimate_id: int):
+    with db.connect() as con:
+        estimate, lines, rates, totals = _load(con, estimate_id)
+        return templates.TemplateResponse(request, "estimate.html", {
+            "e": estimate, "lines": lines, "rates": rates, "t": totals,
+            "words": amount_in_words(totals.total, lang_of(request)),
+        })
+
+
+@app.post("/smeta/{estimate_id}/narxlar")
+async def update_prices(request: Request, estimate_id: int):
+    form = await request.form()
+    with db.connect() as con:
+        estimate, lines, rates, _ = _load(con, estimate_id)
+        if estimate["status"] == "approved":
+            raise HTTPException(400, "Tasdiqlangan smetani o'zgartirib bo'lmaydi")
+        ids = {line.id for line in lines}
+        for key, value in form.items():
+            if not key.startswith("price_") or not str(value).strip():
+                continue
+            line_id = int(key.removeprefix("price_"))
+            price = parse_decimal(value)
+            if line_id in ids and price is not None and price >= 0:
+                db.set_line_price(con, estimate_id, line_id, price)
+        new_totals = calculate(db.estimate_lines(con, estimate_id), rates)
+        db.set_status(con, estimate_id, new_totals.status)
+    return RedirectResponse(f"/smeta/{estimate_id}", status_code=303)
+
+
+@app.post("/smeta/{estimate_id}/tasdiqlash")
+def approve(estimate_id: int):
+    with db.connect() as con:
+        estimate, _, _, totals = _load(con, estimate_id)
+        if totals.status != "calculated":
+            raise HTTPException(400, "Avval barcha narxlarni kiriting")
+        db.set_status(con, estimate_id, "approved")
+    return RedirectResponse(f"/smeta/{estimate_id}", status_code=303)
+
+
+@app.post("/smeta/{estimate_id}/nusxa")
+def copy_estimate(estimate_id: int):
+    with db.connect() as con:
+        estimate, lines, rates, totals = _load(con, estimate_id)
+        new_id = db.create_estimate(con, estimate["object_name"] + " (nusxa)", lines, rates, totals.status)
+    return RedirectResponse(f"/smeta/{new_id}", status_code=303)
+
+
+@app.get("/smeta/{estimate_id}/smeta.xlsx")
+def download_estimate(estimate_id: int, request: Request):
+    with db.connect() as con:
+        estimate, lines, rates, totals = _load(con, estimate_id)
+        data = build_estimate_xlsx(estimate, db.get_settings(con), lines, totals, rates, lang_of(request))
+    return _download(data, f"smeta_{estimate_id}.xlsx")
+
+
+# --- Tijorat taklifi (KP) -------------------------------------------------
+
+@app.get("/smeta/{estimate_id}/kp", response_class=HTMLResponse)
+def commercial_offer(request: Request, estimate_id: int, client: str = "", days: int = 15,
+                     payment: str = "", delivery: str = ""):
+    with db.connect() as con:
+        estimate, lines, rates, totals = _load(con, estimate_id)
+        settings = db.get_settings(con)
+    if not client:
+        return templates.TemplateResponse(request, "kp_form.html", {"e": estimate, "t": totals})
+    if totals.status == "draft":
+        raise HTTPException(400, "Narxi topilmagan materiallar bor: avval smetani to'ldiring")
+    kp_lines = []
+    subtotal = Decimal(0)
+    for line in lines:
+        price = client_price(line.price, rates)
+        amount = money(line.qty * price)
+        subtotal += amount
+        kp_lines.append({"name": line.name, "unit": line.unit, "qty": line.qty, "price": price, "amount": amount})
+    vat = money(subtotal * rates.vat_pct / 100)
+    total = (subtotal + vat).quantize(Decimal("1"))
+    today = date.today()
+    return templates.TemplateResponse(request, "kp.html", {
+        "e": estimate, "s": settings, "client": client, "lines": kp_lines, "subtotal": subtotal,
+        "vat": vat, "vat_pct": rates.vat_pct, "total": total, "words": amount_in_words(total, lang_of(request)),
+        "today": today.strftime("%d.%m.%Y"), "valid_until": (today + timedelta(days=days)).strftime("%d.%m.%Y"),
+        "payment": payment, "delivery": delivery,
+    })
+
+
+# --- Login ------------------------------------------------------------------
+
+PUBLIC_PREFIXES = ("/kirish", "/sozlash", "/static/", "/til/")
+throttle = auth.LoginThrottle()
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "?"
+
+
+def _is_https(request: Request) -> bool:
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+
+
+def _safe_next(target: str) -> str:
+    return target if target.startswith("/") and not target.startswith("//") and "\\" not in target else "/"
+
+
+def _login_response(request: Request, user_id: int, target: str) -> RedirectResponse:
+    with db.connect() as con:
+        token = auth.make_session(con, user_id)
+    response = RedirectResponse(_safe_next(target), status_code=303)
+    response.set_cookie(auth.SESSION_COOKIE, token, max_age=auth.SESSION_DAYS * 24 * 3600,
+                        httponly=True, samesite="lax", secure=_is_https(request))
+    return response
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = request.url.path
+    request.state.user = None
+    with db.connect() as con:
+        user_id = auth.read_session(con, request.cookies.get(auth.SESSION_COOKIE))
+        if user_id:
+            request.state.user = auth.get_user(con, user_id)
+        no_users = auth.user_count(con) == 0
+    if path.startswith(PUBLIC_PREFIXES):
+        return await call_next(request)
+    if no_users:
+        return RedirectResponse("/sozlash", status_code=303)
+    if request.state.user is None:
+        target = path + (("?" + request.url.query) if request.url.query else "")
+        return RedirectResponse("/kirish?next=" + quote(target, safe=""), status_code=303)
+    response = await call_next(request)
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    return response
+
+
+@app.get("/sozlash", response_class=HTMLResponse)
+def setup_page(request: Request):
+    with db.connect() as con:
+        if auth.user_count(con) > 0:
+            return RedirectResponse("/kirish", status_code=303)
+    return templates.TemplateResponse(request, "login.html", {"mode": "setup", "errors": [], "username": ""})
+
+
+@app.post("/sozlash", response_class=HTMLResponse)
+def setup_submit(request: Request, username: str = Form(""), password: str = Form(""), password2: str = Form("")):
+    problem = auth.password_problem(username, password, password2)
+    with db.connect() as con:
+        if auth.user_count(con) > 0:
+            return RedirectResponse("/kirish", status_code=303)
+        if problem:
+            return templates.TemplateResponse(request, "login.html", {
+                "mode": "setup", "errors": [problem], "username": username}, status_code=400)
+        user_id = auth.create_user(con, username, password, db._now())
+    return _login_response(request, user_id, "/")
+
+
+@app.get("/kirish", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/"):
+    with db.connect() as con:
+        if auth.user_count(con) == 0:
+            return RedirectResponse("/sozlash", status_code=303)
+    return templates.TemplateResponse(request, "login.html", {
+        "mode": "login", "errors": [], "username": "", "next": _safe_next(next)})
+
+
+@app.post("/kirish", response_class=HTMLResponse)
+def login_submit(request: Request, username: str = Form(""), password: str = Form(""), next: str = Form("/")):
+    ip = _client_ip(request)
+    ctx = {"mode": "login", "username": username, "next": _safe_next(next)}
+    if throttle.blocked(ip):
+        return templates.TemplateResponse(request, "login.html", {
+            **ctx, "errors": ["Juda ko'p urinish. 10 daqiqadan keyin qayta urinib ko'ring."]}, status_code=429)
+    with db.connect() as con:
+        user_id = auth.authenticate(con, username, password)
+    if user_id is None:
+        throttle.fail(ip)
+        return templates.TemplateResponse(request, "login.html", {
+            **ctx, "errors": ["Login yoki parol noto'g'ri"]}, status_code=401)
+    throttle.reset(ip)
+    return _login_response(request, user_id, next)
+
+
+@app.post("/chiqish")
+def logout():
+    response = RedirectResponse("/kirish", status_code=303)
+    response.delete_cookie(auth.SESSION_COOKIE)
+    return response
+
+
+@app.post("/parol", response_class=HTMLResponse)
+def change_password(request: Request, current: str = Form(""), password: str = Form(""), password2: str = Form("")):
+    user = request.state.user
+    with db.connect() as con:
+        ok = auth.authenticate(con, user["username"], current) == user["id"]
+        problem = None if ok else "Joriy parol noto'g'ri"
+        problem = problem or auth.password_problem(user["username"], password, password2)
+        if problem:
+            return templates.TemplateResponse(request, "settings.html", {
+                "s": db.get_settings(con), "saved": 0, "errors": [problem]}, status_code=400)
+        auth.set_password(con, user["id"], password)
+    return _login_response(request, user["id"], "/sozlamalar?pw=1")
+
+
+# --- Til ---------------------------------------------------------------------
+
+@app.get("/til/{lang}")
+def set_language(lang: str, request: Request):
+    if lang not in LANGS:
+        raise HTTPException(404)
+    back = urlparse(request.headers.get("referer", "/"))
+    target = back.path or "/"
+    if back.query:
+        target += "?" + back.query
+    if not target.startswith("/") or target.startswith("//"):
+        target = "/"
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(COOKIE, lang, max_age=365 * 24 * 3600, samesite="lax")
+    return response
+
+
+# --- ShNK kalkulyator ------------------------------------------------------
+
+def _finite(d):
+    return d if d is not None and d.is_finite() else None
+
+
+@app.get("/", response_class=HTMLResponse)
+@app.get("/shnk", response_class=HTMLResponse)
+def norms_page(request: Request, region: str = DEFAULT_REGION, code: str = "", volume: str = "",
+               measure: str = "m2", thickness: str = "", markup: str = "", offered: str = "",
+               concrete_price: str = "", rebar_price: str = "", steel_price: str = ""):
+    f = {"region": region, "code": code, "volume": volume, "measure": measure, "thickness": thickness,
+         "markup": markup if markup.strip() else fmt_qty(DEFAULT_MARKUP), "offered": offered,
+         "concrete_price": concrete_price,
+         "rebar_price": rebar_price, "steel_price": steel_price}
+    errors, calc, norm_qty, conversion, brigade = [], None, {}, "", None
+    if code:
+        amount = _finite(parse_decimal(volume))
+        vol, conversion = amount, ""
+        norm = NORMS_BY_CODE.get(code)
+        if norm and amount is not None and amount > 0 and norm.unit == "m³" and measure == "m2":
+            th = _finite(parse_decimal(thickness)) if thickness.strip() else (
+                Decimal(norm.thickness_mm) if norm.thickness_mm else None)
+            if th is None or th <= 0:
+                errors.append("Maydon m² da kiritilganda qalinlikni (mm) yozing")
+                vol = None
+            else:
+                vol = (amount * th / 1000).quantize(Decimal("0.001"))
+                f["thickness"] = fmt_qty(th)
+                L = lang_of(request)
+                conversion = (f"{fmt_qty(amount)} {tr('m²', L)} × {fmt_qty(th)} {tr('mm', L)} = "
+                              f"{fmt_qty(vol)} {tr('m³', L)}")
+        prices = {}
+        for key, label in (("concrete_price", "Beton narxi"), ("rebar_price", "Armatura narxi"),
+                           ("steel_price", "Po'lat narxi")):
+            raw = f[key].strip()
+            if not raw:
+                prices[key] = None
+                continue
+            d = _finite(parse_decimal(raw))
+            if d is None or d < 0:
+                errors.append(f"{label} son bo'lishi kerak")
+            prices[key] = d
+        mk = _finite(parse_decimal(f["markup"]))
+        if mk is None or mk < 0 or mk > 500:
+            errors.append("Brigadir ustamasi 0 dan 500 gacha foiz bo'lishi kerak")
+        off = None
+        if offered.strip():
+            off = _finite(parse_decimal(offered))
+            if off is None or off <= 0:
+                errors.append("Taklif qilingan narx musbat son bo'lishi kerak")
+        if code not in NORMS_BY_CODE:
+            errors.append("Ish turi topilmadi")
+        if region not in REGION_RATES:
+            errors.append("Hudud topilmadi")
+        if amount is None or amount <= 0:
+            errors.append("Hajm noldan katta son bo'lishi kerak")
+        elif vol is not None and vol <= 0:
+            errors.append("Hajm juda kichik")
+        if not errors:
+            calc = calculate_work(code, region, vol, **prices)
+            in_unit = "m²" if conversion else calc.norm.unit
+            brigade = brigade_quote(calc.labor_cost, amount, in_unit, mk, off)
+            n = calc.norm
+            norm_qty = {"Beton (sinfi loyiha bo'yicha)": n.concrete, "Armatura": n.rebar,
+                        "Po'lat konstruksiyalar": n.steel}
+    return templates.TemplateResponse(request, "norms.html", {
+        "norms": NORMS, "regions": REGION_RATES, "period": RATES_PERIOD, "f": f,
+        "errors": errors, "calc": calc, "norm_qty": norm_qty,
+        "conversion": conversion if calc else "", "brigade": brigade,
+        "thick_defaults": {n.code: n.thickness_mm for n in NORMS if n.thickness_mm}}, status_code=400 if errors else 200)
+
+
+# --- Narx bazasi va sozlamalar -------------------------------------------
+
+@app.get("/narxlar", response_class=HTMLResponse)
+def prices_page(request: Request, ok: int = 0):
+    with db.connect() as con:
+        return templates.TemplateResponse(request, "prices.html", {
+            "prices": db.active_prices(con), "errors": [], "ok": ok})
+
+
+@app.post("/narxlar", response_class=HTMLResponse)
+async def upload_prices(request: Request, file: UploadFile = File(...)):
+    data = await file.read()
+    try:
+        rows, errors = read_prices(data)
+    except ExcelError as exc:
+        rows, errors = [], [str(exc)]
+    with db.connect() as con:
+        if errors:
+            return templates.TemplateResponse(request, "prices.html", {
+                "prices": db.active_prices(con), "errors": errors, "ok": 0}, status_code=400)
+        db.replace_prices(con, rows)
+    return RedirectResponse(f"/narxlar?ok={len(rows)}", status_code=303)
+
+
+@app.get("/sozlamalar", response_class=HTMLResponse)
+def settings_page(request: Request, saved: int = 0, pw: int = 0):
+    with db.connect() as con:
+        return templates.TemplateResponse(request, "settings.html", {
+            "s": db.get_settings(con), "saved": saved, "pw": pw, "errors": []})
+
+
+@app.post("/sozlamalar", response_class=HTMLResponse)
+async def save_settings(request: Request):
+    form = await request.form()
+    values = {f: str(form.get(f, "")).strip() for f in db.SETTING_FIELDS}
+    errors = []
+    for f, label in (("transport_pct", "Transport"), ("markup_pct", "Ustama"), ("vat_pct", "QQS")):
+        d = parse_decimal(values[f])
+        if d is None or d < 0 or d > 100:
+            errors.append(f"{label} foizi 0 dan 100 gacha son bo'lishi kerak")
+        else:
+            values[f] = str(d)
+    if errors:
+        return templates.TemplateResponse(request, "settings.html", {
+            "s": values, "saved": 0, "errors": errors}, status_code=400)
+    with db.connect() as con:
+        db.save_settings(con, values)
+    return RedirectResponse("/sozlamalar?saved=1", status_code=303)

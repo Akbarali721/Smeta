@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Ma'lumotlar bazasi (parollar va mijoz ma'lumotlari) — GitHub'ga chiqmasin
+data/
+*.db
+
+# PyCharm sozlamalari
+.idea/
+
+# Normativ PDF fayllar (katta hajmli)
+Normalar/

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Sozlamalar") }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ _("Sozlamalar") }}</h1>
+  {% if saved %}<p class="alert ok">{{ _("Saqlandi. Yangi foizlar keyingi smetalarga qo'llanadi.") }}</p>{% endif %}
+  {% if errors %}<div class="alert error"><ul>{% for e in errors %}<li>{{ _(e) }}</li>{% endfor %}</ul></div>{% endif %}
+  <form class="form" method="post" action="/sozlamalar">
+    <h2>{{ _("Kompaniya rekvizitlari (KP blankasi uchun)") }}</h2>
+    <label>{{ _("Kompaniya nomi") }} <input name="company_name" value="{{ s.company_name }}"></label>
+    <label>{{ _("STIR (INN)") }} <input name="inn" value="{{ s.inn }}"></label>
+    <label>{{ _("Manzil") }} <input name="address" value="{{ s.address }}"></label>
+    <label>{{ _("Telefon") }} <input name="phone" value="{{ s.phone }}"></label>
+    <label>{{ _("Bank rekvizitlari") }} <input name="bank" value="{{ s.bank }}" placeholder="{{ _('Bank, h/r, MFO') }}"></label>
+    <label>{{ _("Rahbar F.I.O.") }} <input name="director" value="{{ s.director }}"></label>
+
+    <h2>{{ _("Hisoblash foizlari") }}</h2>
+    <div class="grid3">
+      <label>{{ _("Transport, %") }} <input name="transport_pct" inputmode="decimal" value="{{ s.transport_pct }}"></label>
+      <label>{{ _("Ustama, %") }} <input name="markup_pct" inputmode="decimal" value="{{ s.markup_pct }}"></label>
+      <label>{{ _("QQS, %") }} <input name="vat_pct" inputmode="decimal" value="{{ s.vat_pct }}"></label>
+    </div>
+    <p class="muted small">{{ _("Foizlar smeta yaratilgan paytda smetaga yozib qo'yiladi: keyin o'zgartirsangiz, eski smetalar o'zgarmaydi.") }}</p>
+    <div class="actions"><button type="submit">{{ _("Saqlash") }}</button></div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>{{ _("Parolni o'zgartirish") }}</h2>
+  {% if pw %}<p class="alert ok">{{ _("Parol o'zgartirildi.") }}</p>{% endif %}
+  <form class="form" method="post" action="/parol">
+    <label>{{ _("Joriy parol") }} <input type="password" name="current" autocomplete="current-password" required></label>
+    <div class="grid3">
+      <label>{{ _("Yangi parol") }} <input type="password" name="password" autocomplete="new-password" required></label>
+      <label>{{ _("Parolni takrorlang") }} <input type="password" name="password2" autocomplete="new-password" required></label>
+    </div>
+    <div class="actions"><button type="submit">{{ _("Parolni o'zgartirish") }}</button></div>
+  </form>
+</section>
+{% endblock %}

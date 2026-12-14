@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Smetalar") }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ _("Yangi smeta") }}</h1>
+  <p class="muted">{{ _("Materiallar ro'yxatini shablon bo'yicha to'ldiring va yuklang. Sayt narxlarni bazadan topib, smetani hisoblab beradi.") }}</p>
+  {% if price_count == 0 %}
+  <p class="alert warn">{{ _("Narx bazasi hali bo'sh. Avval") }} <a href="/narxlar">{{ _("narx ro'yxatini yuklang") }}</a>{{ _(", aks holda barcha materiallar \"narxi topilmadi\" bo'ladi.") }}</p>
+  {% endif %}
+  {% if errors %}
+  <div class="alert error">
+    <strong>{{ _("Faylda xatolar bor, tuzatib qayta yuklang:") }}</strong>
+    <ul>{% for e in errors %}<li>{{ _(e) }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form class="form" method="post" action="/smeta" enctype="multipart/form-data">
+    <label>{{ _("Obyekt nomi") }}
+      <input name="object_name" required value="{{ object_name }}" placeholder="{{ _('Masalan: Data Center, 1-bino') }}">
+    </label>
+    <label>{{ _("Materiallar fayli (.xlsx)") }}
+      <input type="file" name="file" accept=".xlsx" required>
+    </label>
+    <div class="actions">
+      <button type="submit">{{ _("Smetani hisoblash") }}</button>
+      <a class="btn ghost" href="/shablon/materiallar.xlsx">{{ _("Bo'sh shablonni yuklab olish") }}</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>{{ _("Smetalar tarixi") }}</h2>
+  {% if estimates %}
+  <table class="table">
+    <thead><tr><th>№</th><th>{{ _("Obyekt") }}</th><th>{{ _("Sana") }}</th><th>{{ _("Holat") }}</th></tr></thead>
+    <tbody>
+    {% for e in estimates %}
+      <tr>
+        <td>{{ e.id }}</td>
+        <td><a href="/smeta/{{ e.id }}">{{ e.object_name }}</a></td>
+        <td>{{ e.created_at }}</td>
+        <td><span class="badge {{ e.status }}">{{ _(STATUS_LABELS[e.status]) }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">{{ _("Hali smeta yo'q.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}

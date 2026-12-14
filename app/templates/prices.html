@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Narx bazasi") }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ _("Narx bazasi") }}</h1>
+  <p class="muted">{{ _("Narx ro'yxatini shablon bo'yicha yuklang. Yangi fayl yuklanganda eski narxlar arxivga o'tadi; avval tuzilgan smetalar o'z narxlarini saqlab qoladi.") }}</p>
+  {% if ok %}<p class="alert ok">{{ _("{n} ta narx yuklandi.").format(n=ok) }}</p>{% endif %}
+  {% if errors %}
+  <div class="alert error"><strong>{{ _("Faylda xatolar bor:") }}</strong>
+    <ul>{% for e in errors %}<li>{{ _(e) }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form class="form" method="post" action="/narxlar" enctype="multipart/form-data">
+    <label>{{ _("Narx ro'yxati (.xlsx)") }}
+      <input type="file" name="file" accept=".xlsx" required>
+    </label>
+    <div class="actions">
+      <button type="submit">{{ _("Yuklash") }}</button>
+      <a class="btn ghost" href="/shablon/narxlar.xlsx">{{ _("Narx shablonini yuklab olish") }}</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>{{ _("Faol narxlar") }} ({{ prices|length }})</h2>
+  {% if prices %}
+  <table class="table">
+    <thead><tr><th>{{ _("Kod") }}</th><th>{{ _("Nomi") }}</th><th>{{ _("O'lch.") }}</th><th class="num">{{ _("Narx, so'm") }}</th><th>{{ _("Yetkazib beruvchi") }}</th><th>{{ _("Sana") }}</th></tr></thead>
+    <tbody>
+    {% for p in prices %}
+      <tr><td>{{ p.code }}</td><td>{{ p.name }}</td><td>{{ p.unit }}</td><td class="num">{{ p.price|money }}</td><td>{{ p.supplier }}</td><td>{{ p.price_date }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">{{ _("Baza bo'sh.") }}</p>{% endif %}
+</section>
+{% endblock %}

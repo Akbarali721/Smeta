@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Tijorat taklifi") }}{% endblock %}
+{% block content %}
+<div class="actions no-print">
+  <button onclick="window.print()">{{ _("PDF saqlash / chop etish") }}</button>
+  <a class="btn ghost" href="/smeta/{{ e.id }}/kp">{{ _("Ma'lumotlarni o'zgartirish") }}</a>
+  <a class="btn ghost" href="/smeta/{{ e.id }}">{{ _("Smetaga qaytish") }}</a>
+</div>
+
+<article class="paper">
+  <header class="letterhead">
+    <div class="company">{{ s.company_name or _("Kompaniya nomi (Sozlamalarda kiriting)") }}</div>
+    <div class="req">
+      {% if s.address %}{{ s.address }}<br>{% endif %}
+      {% if s.phone %}{{ _("Tel.:") }} {{ s.phone }}<br>{% endif %}
+      {% if s.inn %}{{ _("STIR:") }} {{ s.inn }}{% endif %}{% if s.bank %} · {{ s.bank }}{% endif %}
+    </div>
+  </header>
+
+  <p class="right">{{ today }}<br>{{ _("Kimga:") }} <strong>{{ client }}</strong></p>
+  <h1 class="center">{{ _("TIJORAT TAKLIFI") }}</h1>
+  <p>{{ _("{company} “{obj}” obyekti uchun quyidagi materiallarni yetkazib berishni taklif qiladi:").format(company=s.company_name or _("Kompaniyamiz"), obj=e.object_name) }}</p>
+
+  <table class="table doc">
+    <thead><tr><th>№</th><th>{{ _("Nomi") }}</th><th>{{ _("O'lch.") }}</th><th class="num">{{ _("Miqdor") }}</th><th class="num">{{ _("Narx, so'm (QQSsiz)") }}</th><th class="num">{{ _("Summa, so'm") }}</th></tr></thead>
+    <tbody>
+    {% for l in lines %}
+      <tr><td>{{ loop.index }}</td><td>{{ l.name }}</td><td>{{ l.unit }}</td><td class="num">{{ l.qty|qty }}</td><td class="num">{{ l.price|money }}</td><td class="num">{{ l.amount|money }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="5">{{ _("Jami (QQSsiz)") }}</td><td class="num">{{ subtotal|money }}</td></tr>
+      <tr><td colspan="5">{{ _("QQS") }} {{ vat_pct }}%</td><td class="num">{{ vat|money }}</td></tr>
+      <tr class="grand"><td colspan="5">{{ _("Jami QQS bilan") }}</td><td class="num">{{ total|money }}</td></tr>
+    </tfoot>
+  </table>
+  <p><strong>{{ _("Jami:") }}</strong> {{ words }}, {{ _("QQS bilan.") }}</p>
+
+  <ul class="terms">
+    {% if payment %}<li>{{ _("To'lov shartlari:") }} {{ payment }}</li>{% endif %}
+    {% if delivery %}<li>{{ _("Yetkazib berish:") }} {{ delivery }}</li>{% endif %}
+    <li>{{ _("Taklif {date} gacha amal qiladi.").format(date=valid_until) }}</li>
+  </ul>
+
+  <div class="sign">
+    <div>{{ _("Rahbar:") }} ____________________ {{ s.director }}</div>
+    <div class="stamp">{{ _("M.O'.") }}</div>
+  </div>
+</article>
+{% endblock %}
