@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Ro'yxatdan o'tish") }}{% endblock %}
+{% block content %}
+<section class="card login">
+  <h1>{{ _("Ro'yxatdan o'tish") }}</h1>
+  <p class="muted">{{ _("Firmangiz uchun hisob yarating. Keyin Sozlamalar bo'limida xodimlarni qo'shishingiz mumkin.") }}</p>
+  {% if errors %}<div class="alert error"><ul>{% for e in errors %}<li>{{ _(e) }}</li>{% endfor %}</ul></div>{% endif %}
+  <form class="form" method="post" action="/royxat">
+    <label>{{ _("Firma nomi") }}
+      <input name="company" value="{{ f.company or '' }}" required maxlength="120" autofocus>
+    </label>
+    <label>{{ _("Ismingiz") }}
+      <input name="full_name" value="{{ f.full_name or '' }}" maxlength="80">
+    </label>
+    <fieldset class="roles">
+      <legend>{{ _("Siz kimsiz?") }}</legend>
+      {% for r in roles %}
+      <label class="role-option">
+        <input type="radio" name="role" value="{{ r }}" {% if f.role == r %}checked{% endif %}>
+        <span><strong>{{ _(ROLE_LABELS[r]) }}</strong><br><span class="muted small">{{ _(ROLE_HINTS[r]) }}</span></span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <label>{{ _("Login") }}
+      <input name="username" value="{{ f.username or '' }}" autocomplete="username" required>
+    </label>
+    <label>{{ _("Parol") }}
+      <input type="password" name="password" autocomplete="new-password" required>
+    </label>
+    <label>{{ _("Parolni takrorlang") }}
+      <input type="password" name="password2" autocomplete="new-password" required>
+    </label>
+    <p class="muted small">{{ _("Parol kamida 8 belgidan iborat bo'lishi kerak") }}</p>
+    <div class="actions"><button type="submit">{{ _("Ro'yxatdan o'tish") }}</button></div>
+  </form>
+  <p class="muted">{{ _("Hisobingiz bormi?") }} <a href="/kirish">{{ _("Kirish") }}</a></p>
+</section>
+{% endblock %}

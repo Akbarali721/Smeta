@@ -20,7 +20,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("SMETA_DB", str(tmp_path / "test.db"))
     from app.main import app
     with TestClient(app) as c:
-        c.post("/sozlash", data={"username": "admin", "password": "parol12345", "password2": "parol12345"})
+        c.post("/royxat", data={"company": "Test MChJ", "role": "rahbar", "username": "admin", "password": "parol12345", "password2": "parol12345"})
         yield c
 
 

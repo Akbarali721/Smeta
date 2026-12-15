@@ -130,6 +130,8 @@ RU: dict[str, str] = {
     "O'lchov birligi": "Единица измерения",
     "m² (maydon)": "м² (площадь)",
     "m³ (hajm)": "м³ (объём)",
+    "t (tonna)": "т (тонна)",
+    "Beton ishlari m² yoki m³ da kiritiladi": "Бетонные работы вводятся в м² или м³",
     "Qalinlik, mm (m² uchun)": "Толщина, мм (для м²)",
     "Masalan: 200": "Например: 200",
     "Beton ishlarida maydon (m²) × qalinlik = hajm (m³). Metall ishlari tonnada kiritiladi.":
@@ -274,6 +276,101 @@ RU: dict[str, str] = {
     "Joriy parol noto'g'ri": "Неверный текущий пароль",
     "Login yoki parol noto'g'ri": "Неверный логин или пароль",
     "Juda ko'p urinish. 10 daqiqadan keyin qayta urinib ko'ring.": "Слишком много попыток. Повторите через 10 минут.",
+    # Smetani tekshirish
+    "Smetani tekshirish": "Проверка сметы",
+    "Tayyor ShNK smetasini (resurs usuli, Excel) yuklang. Dastur har bir qatorni qayta hisoblab, xatolar va shubhali joylar ro'yxatini chiqaradi.":
+        "Загрузите готовую смету по ШНК (ресурсный метод, Excel). Программа пересчитает каждую строку "
+        "и выдаст список ошибок и сомнительных мест.",
+    "Smeta fayli (.xlsx)": "Файл сметы (.xlsx)",
+    "Tekshirish": "Проверить",
+    "Tekshiriladi: miqdor × narx = summa; norma × hajm = loyiha miqdori; yakuniy qatorlar (ВСЕГО, ИТОГО, НДС) va foizlar; birlik, kod va raqamlash xatolari; ish haqi stavkasi ShNK bilan solishtiriladi.":
+        "Проверяется: количество × цена = сумма; норма × объём = количество по проекту; итоговые строки "
+        "(ВСЕГО, ИТОГО, НДС) и проценты; ошибки единиц, кодов и нумерации; ставка оплаты труда сравнивается с ШНК.",
+    "Tekshiruv natijasi": "Результат проверки",
+    "Varaq": "Лист",
+    "ishlar": "работ",
+    "resurs qatorlari": "строк ресурсов",
+    "pozitsiyalar": "позиций",
+    "{n} ta xato topildi": "Найдено ошибок: {n}",
+    "summa bo'yicha farq": "расхождение по сумме",
+    "Hisob xatolari topilmadi.": "Арифметических ошибок не найдено.",
+    "{n} ta joyni tekshirib ko'rish tavsiya etiladi.": "Рекомендуется проверить мест: {n}.",
+    "Ish haqi (qatorlar bo'yicha)": "Оплата труда (по строкам)",
+    "Materiallar va uskunalar (qatorlar bo'yicha)": "Материалы и оборудование (по строкам)",
+    "Fayldagi yakuniy summa": "Итоговая сумма в файле",
+    "Xatolar": "Ошибки",
+    "Ma'lumot uchun": "Для сведения",
+    "Qator": "Строка",
+    "Izoh": "Комментарий",
+    "Farq, so'm": "Расхождение, сум",
+    "Farq ijobiy bo'lsa — faylda summa kam hisoblangan, manfiy bo'lsa — ortiqcha. Natija avtomatik tekshiruv; yakuniy qarorni smetachi qabul qiladi.":
+        "Положительное расхождение — в файле сумма занижена, отрицательное — завышена. Это автоматическая "
+        "проверка; окончательное решение принимает сметчик.",
+    "Bo'lim raqami takrorlangan ({row}-qatordagi bilan bir xil)": "Номер раздела повторяется (как в строке {row})",
+    "Ish qatorida ShNK norma kodi ko'rsatilmagan": "В строке работы не указан шифр нормы ШНК",
+    "Tartib raqami {no} takrorlangan ({row}-qatorda ham bor)": "Порядковый номер {no} повторяется (есть и в строке {row})",
+    "Loyiha miqdori noto'g'ri: norma {q1} × hajm {vol} = {exp}, faylda {got}":
+        "Неверное количество по проекту: норма {q1} × объём {vol} = {exp}, в файле {got}",
+    "Summa noto'g'ri: {q} × {p} = {exp}, faylda {got}": "Неверная сумма: {q} × {p} = {exp}, в файле {got}",
+    "Birlik \"{unit}\", lekin narx {p} — tonna narxiga o'xshaydi. Birlikni tekshiring":
+        "Единица «{unit}», но цена {p} похожа на цену за тонну. Проверьте единицу измерения",
+    "Yakuniy qator: qatorlar bo'yicha {exp}, faylda {got}": "Итоговая строка: по строкам {exp}, в файле {got}",
+    "Yakuniy qator: tarkibiy qismlar yig'indisi {exp}, faylda {got}": "Итоговая строка: сумма составляющих {exp}, в файле {got}",
+    "Foiz hisobi mos kelmadi: {pct}% hech qaysi jami summaga to'g'ri kelmaydi":
+        "Процент не сходится: {pct}% не соответствует ни одной итоговой сумме",
+    "Yakuniy qator: oldingi jami + qo'shimchalar = {exp}, faylda {got}":
+        "Итоговая строка: предыдущий итог + начисления = {exp}, в файле {got}",
+    "Ish haqi stavkasi {rate} so'm/soat. ShNK bo'yicha (2026 III chorak): eng yaqini — {region} {nrate}; Toshkent shahri {tash}":
+        "Ставка оплаты труда {rate} сум/час. По ШНК (III кв. 2026): ближайшая — {region} {nrate}; город Ташкент {tash}",
+    "Uskunalar ({rows}-qatorlar) materiallar summasiga ham kirgan; materiallarga transport qo'shilgan, uskunaga esa yana alohida transport hisoblangan — ikki marta bo'lishi mumkin ({amount})":
+        "Оборудование (строки {rows}) включено и в сумму материалов; транспорт начислен на материалы, "
+        "а на оборудование — ещё раз отдельно, возможен двойной счёт ({amount})",
+    "Uskunalar ({rows}-qatorlar) materiallar summasiga ham kirgan — ikki marta hisoblanmaganini tekshiring":
+        "Оборудование (строки {rows}) включено и в сумму материалов — проверьте, нет ли двойного счёта",
+    "Smeta sarlavhasi topilmadi: \"Наименование работ\" ustuni bo'lishi kerak.":
+        "Не найдена шапка сметы: должна быть колонка «Наименование работ».",
+    "Faylda smeta qatorlari topilmadi. Resurs usulidagi ShNK smetasini yuklang.":
+        "В файле не найдены строки сметы. Загрузите смету по ШНК ресурсным методом.",
+    # Ro'yxatdan o'tish va rollar
+    "Ro'yxatdan o'tish": "Регистрация",
+    "Firmangiz uchun hisob yarating. Keyin Sozlamalar bo'limida xodimlarni qo'shishingiz mumkin.":
+        "Создайте аккаунт для вашей компании. Затем в Настройках можно добавить сотрудников.",
+    "Firma nomi": "Название компании",
+    "Ismingiz": "Ваше имя",
+    "Siz kimsiz?": "Кто вы?",
+    "Hisobingiz bormi?": "Уже есть аккаунт?",
+    "Hisobingiz yo'qmi?": "Нет аккаунта?",
+    "Prorab / brigadir": "Прораб / бригадир",
+    "PTO / smetachi": "ПТО / сметчик",
+    "Rahbar (firma egasi)": "Руководитель (владелец)",
+    "Ish narxini ShNK bo'yicha hisoblash, brigada narxini tekshirish":
+        "Расчёт стоимости работ по ШНК, проверка цены бригады",
+    "Smetani tekshirish va tuzatish, smeta va KP tayyorlash": "Проверка и исправление смет, подготовка смет и КП",
+    "Barcha bo'limlar va xodimlarni boshqarish": "Все разделы и управление сотрудниками",
+    "Firma nomini kiriting": "Укажите название компании",
+    "Rol noto'g'ri tanlangan": "Роль выбрана неверно",
+    "Bu login band, boshqasini tanlang": "Этот логин занят, выберите другой",
+    "Xodimlar": "Сотрудники",
+    "Xodim qo'shildi. Unga login va parolni yuboring.": "Сотрудник добавлен. Отправьте ему логин и пароль.",
+    "Ismi": "Имя",
+    "Rol": "Роль",
+    "O'chirilsinmi?": "Удалить?",
+    "O'chirish": "Удалить",
+    "Yangi xodim": "Новый сотрудник",
+    "Qo'shish": "Добавить",
+    # Tuzatilgan smeta
+    "Tuzatilgan smetani yuklab olish": "Скачать исправленную смету",
+    "Tuzatilgan faylda xato kataklarga to'g'ri formula yoziladi va ular sariq rangda belgilanadi, har biriga izoh qo'shiladi. Oxirida \"Tekshiruv natijasi\" varag'i bo'ladi. Faylni Excel'da oching — yakuniy summalar avtomatik qayta hisoblanadi.":
+        "В исправленном файле в ошибочные ячейки записываются правильные формулы, они выделяются жёлтым "
+        "и снабжаются примечанием. В конце добавляется лист «Результат проверки». Откройте файл в Excel — "
+        "итоги пересчитаются автоматически.",
+    "Oxirgi tekshiruvlar": "Последние проверки",
+    "Fayl": "Файл",
+    "Tuzatildi. Avval: {old}": "Исправлено. Было: {old}",
+    "Daraja": "Уровень",
+    "Xato": "Ошибка",
+    "Diqqat: yakuniy qatorlar formulasiz yozilgan ({rows}-qatorlar). Ularni qo'lda qayta hisoblang.":
+        "Внимание: итоговые строки записаны без формул (строки {rows}). Пересчитайте их вручную.",
     # Xato xabarlari (dastur)
     "Maydon m² da kiritilganda qalinlikni (mm) yozing": "При вводе площади в м² укажите толщину (мм)",
     "Brigadir ustamasi 0 dan 500 gacha foiz bo'lishi kerak": "Наценка бригадира должна быть от 0 до 500%",

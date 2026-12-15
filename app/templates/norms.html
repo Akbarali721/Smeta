@@ -37,9 +37,10 @@
         <select name="measure" id="measure">
           <option value="m2" {% if f.measure != "m3" %}selected{% endif %}>{{ _("m² (maydon)") }}</option>
           <option value="m3" {% if f.measure == "m3" %}selected{% endif %}>{{ _("m³ (hajm)") }}</option>
+          <option value="t" {% if f.measure == "t" %}selected{% endif %}>{{ _("t (tonna)") }}</option>
         </select>
       </label>
-      <label>{{ _("Qalinlik, mm (m² uchun)") }}
+      <label id="thickness-box">{{ _("Qalinlik, mm (m² uchun)") }}
         <input name="thickness" id="thickness" value="{{ f.thickness }}" placeholder="{{ _('Masalan: 200') }}">
       </label>
     </div>
@@ -130,11 +131,20 @@
   const defs = {{ thick_defaults|tojson }};
   const code = document.getElementById("code"), th = document.getElementById("thickness"),
         ms = document.getElementById("measure");
+  const thBox = document.getElementById("thickness-box");
   function sync() {
     const metal = code.value.startsWith("09-");
-    ms.disabled = metal; th.disabled = metal;
+    for (const o of ms.options) {
+      const ok = metal ? o.value === "t" : o.value !== "t";
+      o.hidden = !ok; o.disabled = !ok;
+    }
+    if (metal) ms.value = "t";
+    else if (ms.value === "t") ms.value = "m2";
+    thBox.style.visibility = (metal || ms.value === "m3") ? "hidden" : "visible";
+    th.disabled = metal || ms.value === "m3";
     if (!metal && defs[code.value] && !th.dataset.touched) th.value = defs[code.value];
   }
+  ms.addEventListener("change", sync);
   th.addEventListener("input", () => th.dataset.touched = "1");
   code.addEventListener("change", () => { delete th.dataset.touched; th.value = ""; sync(); });
   sync();

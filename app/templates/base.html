@@ -12,14 +12,15 @@
     {% if user %}
     <nav>
       <a href="/">{{ _("ShNK kalkulyator") }}</a>
-      <a href="/smetalar">{{ _("Smetalar") }}</a>
-      <a href="/narxlar">{{ _("Narx bazasi") }}</a>
+      {% if can("/tekshirish") %}<a href="/tekshirish">{{ _("Smetani tekshirish") }}</a>{% endif %}
+      {% if can("/smetalar") %}<a href="/smetalar">{{ _("Smetalar") }}</a>{% endif %}
+      {% if can("/narxlar") %}<a href="/narxlar">{{ _("Narx bazasi") }}</a>{% endif %}
       <a href="/sozlamalar">{{ _("Sozlamalar") }}</a>
     </nav>
     {% endif %}
     <div class="lang">
       {% if user %}
-      <span class="who">{{ user.username }}</span>
+      <span class="who" title="{{ user.company_name }}">{{ user.full_name or user.username }} · {{ _(ROLE_LABELS[user.role]) }}</span>
       <form method="post" action="/chiqish"><button class="link" type="submit">{{ _("Chiqish") }}</button></form>
       {% endif %}
       <a href="/til/uz" class="{{ 'active' if lang == 'uz' else '' }}">UZ</a>

@@ -45,7 +45,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("SMETA_DB", str(tmp_path / "test.db"))
     from app.main import app
     with TestClient(app) as c:
-        c.post("/sozlash", data={"username": "admin", "password": "parol12345", "password2": "parol12345"})
+        c.post("/royxat", data={"company": "Test MChJ", "role": "rahbar", "username": "admin", "password": "parol12345", "password2": "parol12345"})
         yield c
 
 
@@ -106,3 +106,14 @@ def test_brigade_page_per_m2(client):
     assert "qimmat" in r.text and "+15.7%" in r.text
     r = client.get("/", params={"code": "06-01-031-03", "volume": "50", "markup": "-5"})
     assert r.status_code == 400 and "ustamasi" in r.text
+
+
+def test_metal_measured_in_tonnes(client):
+    r = client.get("/", params={"code": "09-03-002-01", "volume": "3", "measure": "t"})
+    assert r.status_code == 200
+    assert '<option value="t" selected>' in r.text and "3 t" in r.text
+    r = client.get("/", params={"code": "06-01-031-03", "volume": "3", "measure": "t"})
+    assert r.status_code == 400
+    client.cookies.set("lang", "ru")
+    r = client.get("/", params={"code": "09-03-002-01", "volume": "3", "measure": "t"})
+    assert "т (тонна)" in r.text and "3 т" in r.text

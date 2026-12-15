@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Sozlamalar") }}{% endblock %}
 {% block content %}
+<h1>{{ _("Sozlamalar") }}</h1>
+{% if user.role in ("pto", "rahbar") %}
 <section class="card">
-  <h1>{{ _("Sozlamalar") }}</h1>
   {% if saved %}<p class="alert ok">{{ _("Saqlandi. Yangi foizlar keyingi smetalarga qo'llanadi.") }}</p>{% endif %}
   {% if errors %}<div class="alert error"><ul>{% for e in errors %}<li>{{ _(e) }}</li>{% endfor %}</ul></div>{% endif %}
   <form class="form" method="post" action="/sozlamalar">
@@ -24,6 +25,37 @@
     <div class="actions"><button type="submit">{{ _("Saqlash") }}</button></div>
   </form>
 </section>
+{% endif %}
+
+{% if user.role == "rahbar" %}
+<section class="card" id="xodimlar">
+  <h2>{{ _("Xodimlar") }}</h2>
+  {% if staff_ok %}<p class="alert ok">{{ _("Xodim qo'shildi. Unga login va parolni yuboring.") }}</p>{% endif %}
+  {% if staff_errors %}<div class="alert error"><ul>{% for e in staff_errors %}<li>{{ _(e) }}</li>{% endfor %}</ul></div>{% endif %}
+  <table class="table">
+    <thead><tr><th>{{ _("Ismi") }}</th><th>{{ _("Login") }}</th><th>{{ _("Rol") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr><td>{{ u.full_name }}</td><td>{{ u.username }}</td><td>{{ _(ROLE_LABELS[u.role]) }}</td>
+        <td>{% if u.id != user.id %}<form method="post" action="/xodimlar/{{ u.id }}/ochirish" onsubmit="return confirm('{{ _("O'chirilsinmi?") }}')"><button class="ghost" type="submit">{{ _("O'chirish") }}</button></form>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <form class="form" method="post" action="/xodimlar">
+    <h3>{{ _("Yangi xodim") }}</h3>
+    <div class="grid3">
+      <label>{{ _("Ismi") }} <input name="full_name" maxlength="80"></label>
+      <label>{{ _("Login") }} <input name="username" required autocomplete="off"></label>
+      <label>{{ _("Rol") }}
+        <select name="role">{% for r in roles %}<option value="{{ r }}">{{ _(ROLE_LABELS[r]) }}</option>{% endfor %}</select>
+      </label>
+      <label>{{ _("Parol") }} <input type="password" name="password" autocomplete="new-password" required></label>
+      <label>{{ _("Parolni takrorlang") }} <input type="password" name="password2" autocomplete="new-password" required></label>
+    </div>
+    <div class="actions"><button type="submit">{{ _("Qo'shish") }}</button></div>
+  </form>
+</section>
+{% endif %}
 
 <section class="card">
   <h2>{{ _("Parolni o'zgartirish") }}</h2>

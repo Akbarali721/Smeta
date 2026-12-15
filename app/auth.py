@@ -69,10 +69,21 @@ def user_count(con: sqlite3.Connection) -> int:
     return con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
 
 
-def create_user(con: sqlite3.Connection, username: str, password: str, now: str) -> int:
-    cur = con.execute("INSERT INTO users (username, pw_hash, created_at) VALUES (?, ?, ?)",
-                      (username.strip(), hash_password(password), now))
+def username_taken(con: sqlite3.Connection, username: str) -> bool:
+    return con.execute("SELECT 1 FROM users WHERE username = ?", (username.strip(),)).fetchone() is not None
+
+
+def create_user(con: sqlite3.Connection, username: str, password: str, now: str,
+                company_id: int = 1, role: str = "rahbar", full_name: str = "") -> int:
+    cur = con.execute("INSERT INTO users (username, pw_hash, created_at, company_id, role, full_name) "
+                      "VALUES (?, ?, ?, ?, ?, ?)",
+                      (username.strip(), hash_password(password), now, company_id, role, full_name.strip()))
     return cur.lastrowid
+
+
+def company_users(con: sqlite3.Connection, company_id: int):
+    return con.execute("SELECT id, username, full_name, role, created_at FROM users WHERE company_id = ? "
+                       "ORDER BY id", (company_id,)).fetchall()
 
 
 def authenticate(con: sqlite3.Connection, username: str, password: str) -> int | None:
@@ -85,7 +96,9 @@ def authenticate(con: sqlite3.Connection, username: str, password: str) -> int |
 
 
 def get_user(con: sqlite3.Connection, user_id: int):
-    return con.execute("SELECT id, username FROM users WHERE id = ?", (user_id,)).fetchone()
+    return con.execute("SELECT u.id, u.username, u.full_name, u.role, u.company_id, c.name AS company_name "
+                       "FROM users u LEFT JOIN companies c ON c.id = u.company_id WHERE u.id = ?",
+                       (user_id,)).fetchone()
 
 
 def set_password(con: sqlite3.Connection, user_id: int, password: str) -> None:

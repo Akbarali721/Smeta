@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Smetani tekshirish") }}{% endblock %}
+{% block content %}
+<section class="card no-print">
+  <h1>{{ _("Smetani tekshirish") }}</h1>
+  <p class="muted">{{ _("Tayyor ShNK smetasini (resurs usuli, Excel) yuklang. Dastur har bir qatorni qayta hisoblab, xatolar va shubhali joylar ro'yxatini chiqaradi.") }}</p>
+  {% if error %}<div class="alert error">{{ _(error) }}</div>{% endif %}
+  <form class="form" method="post" action="/tekshirish" enctype="multipart/form-data">
+    <label>{{ _("Smeta fayli (.xlsx)") }}
+      <input type="file" name="file" accept=".xlsx" required>
+    </label>
+    <div class="actions"><button type="submit">{{ _("Tekshirish") }}</button></div>
+  </form>
+  <p class="muted small">{{ _("Tekshiriladi: miqdor × narx = summa; norma × hajm = loyiha miqdori; yakuniy qatorlar (ВСЕГО, ИТОГО, НДС) va foizlar; birlik, kod va raqamlash xatolari; ish haqi stavkasi ShNK bilan solishtiriladi.") }}</p>
+</section>
+
+{% if result %}
+<section class="card">
+  <div class="head-row">
+    <div>
+      <h2>{{ _("Tekshiruv natijasi") }}: {{ filename }}</h2>
+      <p class="muted small">{{ _("Varaq") }}: {{ result.sheet }} · {{ _("ishlar") }}: {{ result.works }} · {{ _("resurs qatorlari") }}: {{ result.resources }} · {{ _("pozitsiyalar") }}: {{ result.items }}</p>
+    </div>
+    <div class="actions no-print">
+      {% if audit_id and result.errors %}<a class="btn" href="/tekshirish/{{ audit_id }}/tuzatilgan.xlsx">{{ _("Tuzatilgan smetani yuklab olish") }}</a>{% endif %}
+      <button class="ghost" onclick="window.print()">{{ _("PDF saqlash / chop etish") }}</button>
+    </div>
+  </div>
+  {% if result.errors %}
+  <div class="alert error"><strong>{{ _("{n} ta xato topildi").format(n=result.errors|length) }}</strong>{% if result.money_diff %} — {{ _("summa bo'yicha farq") }}: <strong>{{ result.money_diff|money }} {{ _("so'm") }}</strong>{% endif %}</div>
+  {% else %}
+  <div class="alert ok"><strong>{{ _("Hisob xatolari topilmadi.") }}</strong></div>
+  {% endif %}
+  {% if result.warnings %}<p class="alert warn">{{ _("{n} ta joyni tekshirib ko'rish tavsiya etiladi.").format(n=result.warnings|length) }}</p>{% endif %}
+
+  <table class="table compact">
+    <tr><td>{{ _("Ish haqi (qatorlar bo'yicha)") }}</td><td class="num">{{ result.labor_total|money }}</td></tr>
+    <tr><td>{{ _("Materiallar va uskunalar (qatorlar bo'yicha)") }}</td><td class="num">{{ result.materials_total|money }}</td></tr>
+    {% if result.file_total is not none %}<tr class="grand"><td>{{ _("Fayldagi yakuniy summa") }}</td><td class="num">{{ result.file_total|money }}</td></tr>{% endif %}
+  </table>
+
+  {% for level, title in (("error", "Xatolar"), ("warn", "Tekshirish kerak"), ("info", "Ma'lumot uchun")) %}
+  {% set items = result.findings|selectattr("level", "equalto", level)|list %}
+  {% if items %}
+  <h3>{{ _(title) }}</h3>
+  <table class="table">
+    <thead><tr><th>{{ _("Qator") }}</th><th>№</th><th>{{ _("Nomi") }}</th><th>{{ _("Izoh") }}</th>{% if level != "info" %}<th class="num">{{ _("Farq, so'm") }}</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for f in items %}
+      <tr class="{{ 'missing' if level == 'error' else '' }}">
+        <td>{{ f.row or "" }}</td><td>{{ f.pos }}</td><td>{{ f.name }}</td>
+        <td>{{ _(f.msg).format(**translate_params(f.params)) }}</td>
+        {% if level != "info" %}<td class="num">{{ f.diff|money if f.diff is not none else "" }}</td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  {% endfor %}
+  {% if result.errors %}<p class="muted small no-print">{{ _("Tuzatilgan faylda xato kataklarga to'g'ri formula yoziladi va ular sariq rangda belgilanadi, har biriga izoh qo'shiladi. Oxirida \"Tekshiruv natijasi\" varag'i bo'ladi. Faylni Excel'da oching — yakuniy summalar avtomatik qayta hisoblanadi.") }}</p>{% endif %}
+  <p class="muted small">{{ _("Farq ijobiy bo'lsa — faylda summa kam hisoblangan, manfiy bo'lsa — ortiqcha. Natija avtomatik tekshiruv; yakuniy qarorni smetachi qabul qiladi.") }}</p>
+</section>
+{% endif %}
+
+{% if history %}
+<section class="card no-print">
+  <h2>{{ _("Oxirgi tekshiruvlar") }}</h2>
+  <table class="table">
+    <thead><tr><th>{{ _("Sana") }}</th><th>{{ _("Fayl") }}</th><th class="num">{{ _("Xatolar") }}</th><th class="num">{{ _("Farq, so'm") }}</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr><td>{{ h.created_at }}</td><td><a href="/tekshirish/{{ h.id }}">{{ h.filename }}</a></td>
+        <td class="num">{{ h.errors }}</td><td class="num">{{ h.money_diff|money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

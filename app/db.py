@@ -61,7 +61,68 @@ CREATE TABLE IF NOT EXISTS estimate_lines (
     note TEXT NOT NULL DEFAULT ''
 );
 INSERT OR IGNORE INTO settings (id) VALUES (1);
+CREATE TABLE IF NOT EXISTS companies (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS company_settings (
+    company_id INTEGER PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+    company_name TEXT NOT NULL DEFAULT '',
+    inn TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    bank TEXT NOT NULL DEFAULT '',
+    director TEXT NOT NULL DEFAULT '',
+    transport_pct TEXT NOT NULL DEFAULT '0',
+    markup_pct TEXT NOT NULL DEFAULT '0',
+    vat_pct TEXT NOT NULL DEFAULT '12'
+);
+CREATE TABLE IF NOT EXISTS audits (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    user_id INTEGER,
+    filename TEXT NOT NULL,
+    data BLOB NOT NULL,
+    created_at TEXT NOT NULL,
+    errors INTEGER NOT NULL DEFAULT 0,
+    money_diff TEXT NOT NULL DEFAULT '0'
+);
 """
+
+ROLES = ("prorab", "pto", "rahbar")
+
+
+def _columns(con: sqlite3.Connection, table: str) -> set[str]:
+    return {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+
+
+def migrate(con: sqlite3.Connection) -> None:
+    """Eski (bitta firmali) bazani ko'p firmali tuzilishga o'tkazish. Takror chaqirilsa zarar qilmaydi."""
+    for table in ("prices", "estimates"):
+        if "company_id" not in _columns(con, table):
+            con.execute(f"ALTER TABLE {table} ADD COLUMN company_id INTEGER NOT NULL DEFAULT 1")
+    user_cols = _columns(con, "users")
+    if user_cols:
+        if "company_id" not in user_cols:
+            con.execute("ALTER TABLE users ADD COLUMN company_id INTEGER NOT NULL DEFAULT 1")
+        if "role" not in user_cols:
+            con.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'rahbar'")
+        if "full_name" not in user_cols:
+            con.execute("ALTER TABLE users ADD COLUMN full_name TEXT NOT NULL DEFAULT ''")
+    has_company = con.execute("SELECT 1 FROM companies LIMIT 1").fetchone()
+    has_old_data = (con.execute("SELECT 1 FROM prices LIMIT 1").fetchone()
+                    or con.execute("SELECT 1 FROM estimates LIMIT 1").fetchone()
+                    or (user_cols and con.execute("SELECT 1 FROM users LIMIT 1").fetchone()))
+    if not has_company and has_old_data:
+        old = dict(con.execute("SELECT * FROM settings WHERE id = 1").fetchone())
+        con.execute("INSERT INTO companies (id, name, created_at) VALUES (1, ?, ?)",
+                    (old["company_name"] or "Mening firmam", _now()))
+        con.execute(f"INSERT INTO company_settings (company_id, {', '.join(SETTING_FIELDS)}) "
+                    f"VALUES (1, {', '.join('?' for _ in SETTING_FIELDS)})", [old[f] for f in SETTING_FIELDS])
+    con.execute("CREATE INDEX IF NOT EXISTS ix_prices_company ON prices(company_id, active)")
+    con.execute("CREATE INDEX IF NOT EXISTS ix_estimates_company ON estimates(company_id)")
+    con.execute("CREATE INDEX IF NOT EXISTS ix_audits_company ON audits(company_id)")
 
 
 def db_path() -> Path:
@@ -78,8 +139,11 @@ def connect() -> sqlite3.Connection:
 
 
 def init_db() -> None:
+    from . import auth
     with connect() as con:
         con.executescript(SCHEMA)
+        auth.init(con)
+        migrate(con)
 
 
 def _now() -> str:
@@ -92,49 +156,63 @@ SETTING_FIELDS = ["company_name", "inn", "address", "phone", "bank", "director",
                   "transport_pct", "markup_pct", "vat_pct"]
 
 
-def get_settings(con: sqlite3.Connection) -> dict:
-    return dict(con.execute("SELECT * FROM settings WHERE id = 1").fetchone())
+def create_company(con: sqlite3.Connection, name: str) -> int:
+    cur = con.execute("INSERT INTO companies (name, created_at) VALUES (?, ?)", (name.strip(), _now()))
+    con.execute("INSERT INTO company_settings (company_id, company_name) VALUES (?, ?)", (cur.lastrowid, name.strip()))
+    return cur.lastrowid
 
 
-def save_settings(con: sqlite3.Connection, values: dict) -> None:
+def get_settings(con: sqlite3.Connection, company_id: int) -> dict:
+    row = con.execute("SELECT * FROM company_settings WHERE company_id = ?", (company_id,)).fetchone()
+    if row is None:
+        con.execute("INSERT OR IGNORE INTO company_settings (company_id) VALUES (?)", (company_id,))
+        row = con.execute("SELECT * FROM company_settings WHERE company_id = ?", (company_id,)).fetchone()
+    return dict(row)
+
+
+def save_settings(con: sqlite3.Connection, company_id: int, values: dict) -> None:
+    get_settings(con, company_id)
     sets = ", ".join(f"{f} = ?" for f in SETTING_FIELDS)
-    con.execute(f"UPDATE settings SET {sets} WHERE id = 1", [values[f] for f in SETTING_FIELDS])
+    con.execute(f"UPDATE company_settings SET {sets} WHERE company_id = ?",
+                [values[f] for f in SETTING_FIELDS] + [company_id])
 
 
-def current_rates(con: sqlite3.Connection) -> Rates:
-    s = get_settings(con)
+def current_rates(con: sqlite3.Connection, company_id: int) -> Rates:
+    s = get_settings(con, company_id)
     return Rates(Decimal(s["transport_pct"]), Decimal(s["markup_pct"]), Decimal(s["vat_pct"]))
 
 
 # --- Narx bazasi ------------------------------------------------------------
 
-def replace_prices(con: sqlite3.Connection, rows: list[PriceRow]) -> None:
+def replace_prices(con: sqlite3.Connection, company_id: int, rows: list[PriceRow]) -> None:
     """Eski narxlar arxivga o'tadi (active = 0), yangilari faol bo'ladi."""
     now = _now()
-    con.execute("UPDATE prices SET active = 0 WHERE active = 1")
+    con.execute("UPDATE prices SET active = 0 WHERE active = 1 AND company_id = ?", (company_id,))
     con.executemany(
-        "INSERT INTO prices (code, name, unit, price, supplier, price_date, active, uploaded_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
-        [(r.code, r.name, r.unit, str(r.price), r.supplier, r.price_date, now) for r in rows],
+        "INSERT INTO prices (company_id, code, name, unit, price, supplier, price_date, active, uploaded_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
+        [(company_id, r.code, r.name, r.unit, str(r.price), r.supplier, r.price_date, now) for r in rows],
     )
 
 
-def active_prices(con: sqlite3.Connection) -> list[sqlite3.Row]:
-    return con.execute("SELECT * FROM prices WHERE active = 1 ORDER BY name").fetchall()
+def active_prices(con: sqlite3.Connection, company_id: int) -> list[sqlite3.Row]:
+    return con.execute("SELECT * FROM prices WHERE active = 1 AND company_id = ? ORDER BY name",
+                       (company_id,)).fetchall()
 
 
-def price_items(con: sqlite3.Connection) -> list[PriceItem]:
-    return [PriceItem(r["code"], r["name"], r["unit"], Decimal(r["price"])) for r in active_prices(con)]
+def price_items(con: sqlite3.Connection, company_id: int) -> list[PriceItem]:
+    return [PriceItem(r["code"], r["name"], r["unit"], Decimal(r["price"])) for r in active_prices(con, company_id)]
 
 
 # --- Smetalar ---------------------------------------------------------------
 
-def create_estimate(con: sqlite3.Connection, object_name: str, lines: list[PricedLine],
+def create_estimate(con: sqlite3.Connection, company_id: int, object_name: str, lines: list[PricedLine],
                     rates: Rates, status: str) -> int:
     cur = con.execute(
-        "INSERT INTO estimates (object_name, created_at, status, transport_pct, markup_pct, vat_pct) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (object_name, _now(), status, str(rates.transport_pct), str(rates.markup_pct), str(rates.vat_pct)),
+        "INSERT INTO estimates (company_id, object_name, created_at, status, transport_pct, markup_pct, vat_pct) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (company_id, object_name, _now(), status, str(rates.transport_pct), str(rates.markup_pct),
+         str(rates.vat_pct)),
     )
     estimate_id = cur.lastrowid
     con.executemany(
@@ -147,8 +225,9 @@ def create_estimate(con: sqlite3.Connection, object_name: str, lines: list[Price
     return estimate_id
 
 
-def get_estimate(con: sqlite3.Connection, estimate_id: int) -> dict | None:
-    row = con.execute("SELECT * FROM estimates WHERE id = ?", (estimate_id,)).fetchone()
+def get_estimate(con: sqlite3.Connection, company_id: int, estimate_id: int) -> dict | None:
+    row = con.execute("SELECT * FROM estimates WHERE id = ? AND company_id = ?",
+                      (estimate_id, company_id)).fetchone()
     return dict(row) if row else None
 
 
@@ -173,5 +252,29 @@ def set_status(con: sqlite3.Connection, estimate_id: int, status: str) -> None:
     con.execute("UPDATE estimates SET status = ? WHERE id = ?", (status, estimate_id))
 
 
-def list_estimates(con: sqlite3.Connection, limit: int = 50) -> list[sqlite3.Row]:
-    return con.execute("SELECT * FROM estimates ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+def list_estimates(con: sqlite3.Connection, company_id: int, limit: int = 50) -> list[sqlite3.Row]:
+    return con.execute("SELECT * FROM estimates WHERE company_id = ? ORDER BY id DESC LIMIT ?",
+                       (company_id, limit)).fetchall()
+
+
+# --- Tekshiruvlar (yuklangan smetalar) --------------------------------------
+
+def save_audit(con: sqlite3.Connection, company_id: int, user_id: int, filename: str, data: bytes,
+               errors: int, money_diff: Decimal) -> int:
+    cur = con.execute(
+        "INSERT INTO audits (company_id, user_id, filename, data, created_at, errors, money_diff) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (company_id, user_id, filename, data, _now(), errors, str(money_diff)))
+    # har firma uchun oxirgi 50 tasi saqlanadi
+    con.execute("DELETE FROM audits WHERE company_id = ? AND id NOT IN "
+                "(SELECT id FROM audits WHERE company_id = ? ORDER BY id DESC LIMIT 50)", (company_id, company_id))
+    return cur.lastrowid
+
+
+def get_audit(con: sqlite3.Connection, company_id: int, audit_id: int):
+    return con.execute("SELECT * FROM audits WHERE id = ? AND company_id = ?", (audit_id, company_id)).fetchone()
+
+
+def list_audits(con: sqlite3.Connection, company_id: int, limit: int = 20) -> list[sqlite3.Row]:
+    return con.execute("SELECT id, filename, created_at, errors, money_diff FROM audits WHERE company_id = ? "
+                       "ORDER BY id DESC LIMIT ?", (company_id, limit)).fetchall()
