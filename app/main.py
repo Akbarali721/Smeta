@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth, db
+from . import auth, db, plans
 from .i18n import COOKIE, LANGS, lang_of, tr
 from .services.smeta_audit import MAX_BYTES as AUDIT_MAX_BYTES, AuditError, audit_estimate, build_corrected
 from .domain.calculator import calculate, client_price
@@ -46,11 +46,23 @@ ROLE_HINTS = {
 }
 
 
+def _admin(request: Request) -> bool:
+    user = getattr(request.state, "user", None)
+    return bool(user) and plans.is_admin(user["username"])
+
+
+def _pro(request: Request) -> bool:
+    """Firmaning pullik tarifi faolmi (sayt egasiga hamma narsa ochiq)."""
+    user = getattr(request.state, "user", None)
+    return bool(user) and (_admin(request) or plans.is_active(user["plan"] or "free", user["plan_until"] or ""))
+
+
 def _i18n_context(request: Request) -> dict:
     lang = lang_of(request)
     return {"lang": lang, "_": lambda text: tr(text, lang), "norm_name": lambda n: n.title(lang),
             "user": getattr(request.state, "user", None),
             "ROLE_LABELS": ROLE_LABELS, "ROLE_HINTS": ROLE_HINTS,
+            "pro": _pro(request), "admin": _admin(request), "plans": plans,
             "can": lambda path: bool(getattr(request.state, "user", None)) and allowed(request.state.user["role"], path),
             "translate_params": lambda params: {k: tr(v, lang) if isinstance(v, str) else v for k, v in params.items()}}
 
@@ -77,7 +89,13 @@ def fmt_qty(value) -> str:
     return text.replace(".", ",")
 
 
+def fmt_sum(value) -> str:
+    """Butun so'm: 39000 -> 39 000."""
+    return f"{int(Decimal(value)):,}".replace(",", " ")
+
+
 templates.env.filters["money"] = fmt_money
+templates.env.filters["sum0"] = fmt_sum
 templates.env.filters["qty"] = fmt_qty
 templates.env.globals["STATUS_LABELS"] = STATUS_LABELS
 templates.env.globals["SOURCE_LABELS"] = SOURCE_LABELS
@@ -233,6 +251,7 @@ def commercial_offer(request: Request, estimate_id: int, client: str = "", days:
 # --- Login ------------------------------------------------------------------
 
 PUBLIC_PREFIXES = ("/kirish", "/royxat", "/sozlash", "/static/", "/til/")
+PUBLIC_PATHS = ("/", "/shnk", "/tariflar")     # bepul, login so'ralmaydi
 # Qaysi bo'lim qaysi rollarga ochiq (qolganlari — hammaga)
 ROLE_PATHS = (
     ("/tekshirish", ("pto", "rahbar")),
@@ -282,13 +301,14 @@ async def require_login(request: Request, call_next):
         user_id = auth.read_session(con, request.cookies.get(auth.SESSION_COOKIE))
         if user_id:
             request.state.user = auth.get_user(con, user_id)
-    if path.startswith(PUBLIC_PREFIXES):
-        return await call_next(request)
-    if request.state.user is None:
+    public = path.startswith(PUBLIC_PREFIXES) or path in PUBLIC_PATHS
+    if not public and request.state.user is None:
         target = path + (("?" + request.url.query) if request.url.query else "")
         return RedirectResponse("/kirish?next=" + quote(target, safe=""), status_code=303)
-    if not allowed(request.state.user["role"], path):
+    if not public and not allowed(request.state.user["role"], path):
         return RedirectResponse("/", status_code=303)
+    if not public and plans.needs_plan(request.method, path) and not _pro(request):
+        return RedirectResponse("/tariflar?kerak=1", status_code=303)
     response = await call_next(request)
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -320,7 +340,7 @@ def signup_submit(request: Request, company: str = Form(""), full_name: str = Fo
     else:
         problem = auth.password_problem(username, password, password2)
     with db.connect() as con:
-        if not problem and auth.username_taken(con, username):
+        if not problem and (auth.username_taken(con, username) or plans.is_admin(username.strip())):
             problem = "Bu login band, boshqasini tanlang"
         if problem:
             return templates.TemplateResponse(request, "signup.html", {
@@ -476,7 +496,8 @@ def audit_page(request: Request):
     with db.connect() as con:
         history = db.list_audits(con, _cid(request))
     return templates.TemplateResponse(request, "audit.html", {
-        "result": None, "error": None, "filename": "", "audit_id": None, "history": history})
+        "result": None, "error": None, "filename": "", "audit_id": None, "history": history,
+        "unlocked": False, "requested": False})
 
 
 @app.post("/tekshirish", response_class=HTMLResponse)
@@ -492,10 +513,11 @@ async def audit_upload(request: Request, file: UploadFile = File(...)):
     with db.connect() as con:
         if result:
             audit_id = db.save_audit(con, _cid(request), request.state.user["id"], filename, data,
-                                     len(result.errors), result.money_diff)
+                                     len(result.errors), result.money_diff, unlocked=_pro(request))
         history = db.list_audits(con, _cid(request))
     return templates.TemplateResponse(request, "audit.html", {
-        "result": result, "error": error, "filename": filename, "audit_id": audit_id, "history": history},
+        "result": result, "error": error, "filename": filename, "audit_id": audit_id, "history": history,
+        "unlocked": _pro(request), "requested": False},
         status_code=400 if error else 200)
 
 
@@ -506,9 +528,11 @@ def audit_show(request: Request, audit_id: int):
         if not row:
             raise HTTPException(404)
         history = db.list_audits(con, _cid(request))
+        requested = db.pending_request(con, _cid(request), audit_id)
     return templates.TemplateResponse(request, "audit.html", {
         "result": audit_estimate(row["data"]), "error": None, "filename": row["filename"],
-        "audit_id": audit_id, "history": history})
+        "audit_id": audit_id, "history": history,
+        "unlocked": bool(row["unlocked"]) or _pro(request), "requested": requested})
 
 
 @app.get("/tekshirish/{audit_id}/tuzatilgan.xlsx")
@@ -517,6 +541,8 @@ def audit_corrected(request: Request, audit_id: int):
         row = db.get_audit(con, _cid(request), audit_id)
     if not row:
         raise HTTPException(404)
+    if not (row["unlocked"] or _pro(request)):
+        return RedirectResponse(f"/tekshirish/{audit_id}", status_code=303)
     lang = lang_of(request)
     result = audit_estimate(row["data"])
     data, _ = build_corrected(row["data"], result, lambda text: tr(text, lang))
@@ -594,8 +620,14 @@ def add_staff(request: Request, full_name: str = Form(""), username: str = Form(
         problem = auth.password_problem(username, password, password2)
         if not problem and role not in db.ROLES:
             problem = "Rol noto'g'ri tanlangan"
-        if not problem and auth.username_taken(con, username):
+        if not problem and (auth.username_taken(con, username) or plans.is_admin(username.strip())):
             problem = "Bu login band, boshqasini tanlang"
+        if not problem and not _admin(request):
+            user = request.state.user
+            if not (plans.is_active(user["plan"], user["plan_until"]) and user["plan"] == "firma"):
+                problem = "Xodim qo'shish Firma tarifida ochiladi"
+            elif len(auth.company_users(con, _cid(request))) >= plans.FIRMA_MAX_USERS:
+                problem = "Firma tarifida 5 tagacha foydalanuvchi bo'ladi"
         if problem:
             return templates.TemplateResponse(request, "settings.html", {
                 **_settings_ctx(con, request), "saved": 0, "errors": [], "staff_errors": [problem]}, status_code=400)
@@ -611,3 +643,65 @@ def remove_staff(request: Request, user_id: int):
     with db.connect() as con:
         con.execute("DELETE FROM users WHERE id = ? AND company_id = ?", (user_id, me["company_id"]))
     return RedirectResponse("/sozlamalar#xodimlar", status_code=303)
+
+
+# --- Tariflar, so'rovlar va sayt egasi paneli ---------------------------------
+
+@app.get("/tariflar", response_class=HTMLResponse)
+def plans_page(request: Request, kerak: int = 0, yuborildi: int = 0):
+    return templates.TemplateResponse(request, "plans.html", {
+        "need": kerak, "sent": yuborildi, "error": None, "contact": plans.contact()})
+
+
+@app.post("/sorov", response_class=HTMLResponse)
+def request_access(request: Request, kind: str = Form(""), phone: str = Form(""), audit_id: int | None = Form(None)):
+    """Pullik bo'limni ochish so'rovi. To'lovni sayt egasi qabul qilib, /admin da ochadi."""
+    if kind not in plans.REQUEST_LABELS or (kind == "check") != (audit_id is not None):
+        raise HTTPException(400)
+    digits = re.sub(r"\D", "", phone)
+    if not 9 <= len(digits) <= 15:
+        return templates.TemplateResponse(request, "plans.html", {
+            "need": 0, "sent": 0, "error": "Telefon raqamini to'liq kiriting", "contact": plans.contact()},
+            status_code=400)
+    with db.connect() as con:
+        if audit_id is not None and not db.get_audit(con, _cid(request), audit_id):
+            raise HTTPException(404)
+        db.add_request(con, _cid(request), request.state.user["id"], kind, audit_id, phone.strip()[:30])
+    return RedirectResponse("/tariflar?yuborildi=1" if audit_id is None else f"/tekshirish/{audit_id}", status_code=303)
+
+
+def _require_admin(request: Request) -> None:
+    if not _admin(request):
+        raise HTTPException(404)
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request):
+    _require_admin(request)
+    with db.connect() as con:
+        return templates.TemplateResponse(request, "admin.html", {
+            "requests": db.new_requests(con), "companies": db.all_companies(con)})
+
+
+@app.post("/admin/sorov/{request_id}/{action}")
+def admin_request(request: Request, request_id: int, action: str):
+    _require_admin(request)
+    with db.connect() as con:
+        if action == "ochish":
+            db.approve_request(con, request_id)
+        elif action == "rad":
+            db.reject_request(con, request_id)
+        else:
+            raise HTTPException(404)
+    return RedirectResponse("/admin", status_code=303)
+
+
+@app.post("/admin/firma/{company_id}")
+def admin_company(request: Request, company_id: int, plan: str = Form(...), days: int = Form(plans.PERIOD_DAYS)):
+    """Tarifni qo'lda belgilash: muddat bugundan boshlab hisoblanadi."""
+    _require_admin(request)
+    if plan not in plans.PLANS or not 1 <= days <= 3660:
+        raise HTTPException(400)
+    with db.connect() as con:
+        db.set_plan(con, company_id, plan, "" if plan == "free" else plans.extended("", days))
+    return RedirectResponse("/admin", status_code=303)

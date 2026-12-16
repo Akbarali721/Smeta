@@ -22,7 +22,7 @@
       <p class="muted small">{{ _("Varaq") }}: {{ result.sheet }} · {{ _("ishlar") }}: {{ result.works }} · {{ _("resurs qatorlari") }}: {{ result.resources }} · {{ _("pozitsiyalar") }}: {{ result.items }}</p>
     </div>
     <div class="actions no-print">
-      {% if audit_id and result.errors %}<a class="btn" href="/tekshirish/{{ audit_id }}/tuzatilgan.xlsx">{{ _("Tuzatilgan smetani yuklab olish") }}</a>{% endif %}
+      {% if unlocked and audit_id and result.errors %}<a class="btn" href="/tekshirish/{{ audit_id }}/tuzatilgan.xlsx">{{ _("Tuzatilgan smetani yuklab olish") }}</a>{% endif %}
       <button class="ghost" onclick="window.print()">{{ _("PDF saqlash / chop etish") }}</button>
     </div>
   </div>
@@ -39,6 +39,23 @@
     {% if result.file_total is not none %}<tr class="grand"><td>{{ _("Fayldagi yakuniy summa") }}</td><td class="num">{{ result.file_total|money }}</td></tr>{% endif %}
   </table>
 
+  {% set locked = not unlocked and (result.errors or result.warnings) %}
+  {% if locked %}
+  <div class="paywall no-print" id="ochish">
+    <h3>{{ _("Xatolar qaysi qatorlarda?") }}</h3>
+    <p>{{ _("To'liq ro'yxat va tuzatilgan Excel fayl shu smeta uchun {p} so'm.").format(p=plans.PRICE_CHECK|sum0) }}</p>
+    {% if requested %}
+    <p class="alert ok">{{ _("So'rovingiz qabul qilindi. To'lovdan keyin natija shu sahifada ochiladi.") }}</p>
+    {% else %}
+    <form class="inline-form" method="post" action="/sorov">
+      <input type="hidden" name="kind" value="check"><input type="hidden" name="audit_id" value="{{ audit_id }}">
+      <input name="phone" type="tel" autocomplete="tel" required placeholder="+998 90 123 45 67" aria-label="{{ _("Telefon") }}">
+      <button type="submit">{{ _("Ochishni so'rash") }}</button>
+    </form>
+    {% endif %}
+    <p class="muted small">{{ _("Ko'p smeta tekshirasizmi?") }} <a href="/tariflar">{{ _("Oylik tariflarni ko'ring") }}</a></p>
+  </div>
+  {% else %}
   {% for level, title in (("error", "Xatolar"), ("warn", "Tekshirish kerak"), ("info", "Ma'lumot uchun")) %}
   {% set items = result.findings|selectattr("level", "equalto", level)|list %}
   {% if items %}
@@ -58,6 +75,7 @@
   {% endif %}
   {% endfor %}
   {% if result.errors %}<p class="muted small no-print">{{ _("Tuzatilgan faylda xato kataklarga to'g'ri formula yoziladi va ular sariq rangda belgilanadi, har biriga izoh qo'shiladi. Oxirida \"Tekshiruv natijasi\" varag'i bo'ladi. Faylni Excel'da oching — yakuniy summalar avtomatik qayta hisoblanadi.") }}</p>{% endif %}
+  {% endif %}
   <p class="muted small">{{ _("Farq ijobiy bo'lsa — faylda summa kam hisoblangan, manfiy bo'lsa — ortiqcha. Natija avtomatik tekshiruv; yakuniy qarorni smetachi qabul qiladi.") }}</p>
 </section>
 {% endif %}

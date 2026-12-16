@@ -7,6 +7,7 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
+from . import plans
 from .domain.models import PricedLine, Rates
 from .services.excel_reader import PriceRow
 from .services.price_book import PriceItem
@@ -88,6 +89,16 @@ CREATE TABLE IF NOT EXISTS audits (
     errors INTEGER NOT NULL DEFAULT 0,
     money_diff TEXT NOT NULL DEFAULT '0'
 );
+CREATE TABLE IF NOT EXISTS requests (
+    id INTEGER PRIMARY KEY,
+    company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    user_id INTEGER,
+    kind TEXT NOT NULL,
+    audit_id INTEGER,
+    phone TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new'
+);
 """
 
 ROLES = ("prorab", "pto", "rahbar")
@@ -120,6 +131,14 @@ def migrate(con: sqlite3.Connection) -> None:
                     (old["company_name"] or "Mening firmam", _now()))
         con.execute(f"INSERT INTO company_settings (company_id, {', '.join(SETTING_FIELDS)}) "
                     f"VALUES (1, {', '.join('?' for _ in SETTING_FIELDS)})", [old[f] for f in SETTING_FIELDS])
+    # Tariflar: avvalgi firmalarga 30 kun to'liq ruxsat, avvalgi tekshiruvlar ochiq qoladi
+    if "plan" not in _columns(con, "companies"):
+        con.execute("ALTER TABLE companies ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'")
+        con.execute("ALTER TABLE companies ADD COLUMN plan_until TEXT NOT NULL DEFAULT ''")
+        con.execute("UPDATE companies SET plan = 'firma', plan_until = ?", (plans.extended("", plans.PERIOD_DAYS),))
+    if "unlocked" not in _columns(con, "audits"):
+        con.execute("ALTER TABLE audits ADD COLUMN unlocked INTEGER NOT NULL DEFAULT 0")
+        con.execute("UPDATE audits SET unlocked = 1")
     con.execute("CREATE INDEX IF NOT EXISTS ix_prices_company ON prices(company_id, active)")
     con.execute("CREATE INDEX IF NOT EXISTS ix_estimates_company ON estimates(company_id)")
     con.execute("CREATE INDEX IF NOT EXISTS ix_audits_company ON audits(company_id)")
@@ -260,14 +279,16 @@ def list_estimates(con: sqlite3.Connection, company_id: int, limit: int = 50) ->
 # --- Tekshiruvlar (yuklangan smetalar) --------------------------------------
 
 def save_audit(con: sqlite3.Connection, company_id: int, user_id: int, filename: str, data: bytes,
-               errors: int, money_diff: Decimal) -> int:
+               errors: int, money_diff: Decimal, unlocked: bool = False) -> int:
     cur = con.execute(
-        "INSERT INTO audits (company_id, user_id, filename, data, created_at, errors, money_diff) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (company_id, user_id, filename, data, _now(), errors, str(money_diff)))
-    # har firma uchun oxirgi 50 tasi saqlanadi
+        "INSERT INTO audits (company_id, user_id, filename, data, created_at, errors, money_diff, unlocked) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (company_id, user_id, filename, data, _now(), errors, str(money_diff), int(unlocked)))
+    # har firma uchun oxirgi 50 tasi saqlanadi; ochish so'ralgan yoki alohida sotib olinganlari o'chirilmaydi
     con.execute("DELETE FROM audits WHERE company_id = ? AND id NOT IN "
-                "(SELECT id FROM audits WHERE company_id = ? ORDER BY id DESC LIMIT 50)", (company_id, company_id))
+                "(SELECT id FROM audits WHERE company_id = ? ORDER BY id DESC LIMIT 50) AND id NOT IN "
+                "(SELECT audit_id FROM requests WHERE audit_id IS NOT NULL AND status != 'rejected')",
+                (company_id, company_id))
     return cur.lastrowid
 
 
@@ -278,3 +299,59 @@ def get_audit(con: sqlite3.Connection, company_id: int, audit_id: int):
 def list_audits(con: sqlite3.Connection, company_id: int, limit: int = 20) -> list[sqlite3.Row]:
     return con.execute("SELECT id, filename, created_at, errors, money_diff FROM audits WHERE company_id = ? "
                        "ORDER BY id DESC LIMIT ?", (company_id, limit)).fetchall()
+
+
+# --- Tariflar va so'rovlar ---------------------------------------------------
+
+def add_request(con: sqlite3.Connection, company_id: int, user_id: int, kind: str, audit_id: int | None,
+                phone: str) -> None:
+    """Bir xil so'rov ikki marta yuborilsa, yangisi qo'shilmaydi, faqat telefon yangilanadi."""
+    old = con.execute("SELECT id FROM requests WHERE company_id = ? AND kind = ? AND audit_id IS ? AND status = 'new'",
+                      (company_id, kind, audit_id)).fetchone()
+    if old:
+        con.execute("UPDATE requests SET phone = ? WHERE id = ?", (phone, old["id"]))
+        return
+    con.execute("INSERT INTO requests (company_id, user_id, kind, audit_id, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (company_id, user_id, kind, audit_id, phone, _now()))
+
+
+def pending_request(con: sqlite3.Connection, company_id: int, audit_id: int) -> bool:
+    return con.execute("SELECT 1 FROM requests WHERE company_id = ? AND audit_id = ? AND status = 'new'",
+                       (company_id, audit_id)).fetchone() is not None
+
+
+def new_requests(con: sqlite3.Connection) -> list[sqlite3.Row]:
+    return con.execute(
+        "SELECT r.*, c.name AS company, u.username, u.full_name, a.filename, a.money_diff FROM requests r "
+        "JOIN companies c ON c.id = r.company_id LEFT JOIN users u ON u.id = r.user_id "
+        "LEFT JOIN audits a ON a.id = r.audit_id WHERE r.status = 'new' ORDER BY r.id").fetchall()
+
+
+def all_companies(con: sqlite3.Connection) -> list[sqlite3.Row]:
+    return con.execute(
+        "SELECT c.*, (SELECT COUNT(*) FROM users u WHERE u.company_id = c.id) AS users, "
+        "(SELECT COUNT(*) FROM audits a WHERE a.company_id = c.id) AS audits FROM companies c "
+        "ORDER BY c.id DESC").fetchall()
+
+
+def set_plan(con: sqlite3.Connection, company_id: int, plan: str, until: str) -> None:
+    con.execute("UPDATE companies SET plan = ?, plan_until = ? WHERE id = ?", (plan, until, company_id))
+
+
+def approve_request(con: sqlite3.Connection, request_id: int) -> bool:
+    r = con.execute("SELECT * FROM requests WHERE id = ? AND status = 'new'", (request_id,)).fetchone()
+    if r is None:
+        return False
+    if r["kind"] == "check":
+        con.execute("UPDATE audits SET unlocked = 1 WHERE id = ? AND company_id = ?", (r["audit_id"], r["company_id"]))
+    else:
+        c = con.execute("SELECT plan, plan_until FROM companies WHERE id = ?", (r["company_id"],)).fetchone()
+        # tarif almashsa, muddat bugundan boshlanadi (arzon tarif kunlari qimmatiga o'tib ketmasin)
+        until = c["plan_until"] if c["plan"] == r["kind"] else ""
+        set_plan(con, r["company_id"], r["kind"], plans.extended(until, plans.PERIOD_DAYS))
+    con.execute("UPDATE requests SET status = 'done' WHERE id = ?", (request_id,))
+    return True
+
+
+def reject_request(con: sqlite3.Connection, request_id: int) -> None:
+    con.execute("UPDATE requests SET status = 'rejected' WHERE id = ? AND status = 'new'", (request_id,))

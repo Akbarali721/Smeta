@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
 from app import auth
+from tests.helpers import give_plan
 
 PW = {"company": "Alfa MChJ", "full_name": "Ali", "role": "rahbar",
       "username": "admin", "password": "parol12345", "password2": "parol12345"}
@@ -36,7 +37,7 @@ def test_password_hash():
 
 
 def test_signup_and_login(raw):
-    assert raw.get("/", follow_redirects=False).headers["location"].startswith("/kirish")
+    assert raw.get("/smetalar", follow_redirects=False).headers["location"].startswith("/kirish")
     assert raw.get("/sozlash", follow_redirects=False).headers["location"] == "/royxat"
     r = raw.post("/royxat", data={**PW, "password2": "boshqacha1"})
     assert r.status_code == 400
@@ -54,7 +55,7 @@ def test_signup_and_login(raw):
 
 
 def test_pages_need_login(raw):
-    for url in ["/", "/smetalar", "/narxlar", "/sozlamalar", "/tekshirish", "/smeta/1"]:
+    for url in ["/smetalar", "/narxlar", "/sozlamalar", "/tekshirish", "/smeta/1", "/admin"]:
         r = raw.get(url, follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"].startswith("/kirish"), url
     assert raw.get("/static/style.css").status_code == 200
@@ -75,10 +76,12 @@ def test_roles_limit_sections(raw):
 
 def test_companies_are_isolated(raw):
     raw.post("/royxat", data=PW)
+    give_plan(company_id=1)
     raw.post("/narxlar", files={"file": ("p.xlsx", prices_file("Armatura ALFA", 9500000))})
     assert "Armatura ALFA" in raw.get("/narxlar").text
     raw.post("/chiqish")
     raw.post("/royxat", data={**PW, "company": "Beta MChJ", "username": "beta"})
+    give_plan(company_id=2)
     page = raw.get("/narxlar").text
     assert "Armatura ALFA" not in page
     raw.post("/narxlar", files={"file": ("p.xlsx", prices_file("Beton BETA", 850000))})
@@ -90,6 +93,7 @@ def test_companies_are_isolated(raw):
 
 def test_staff_management(raw):
     raw.post("/royxat", data=PW)
+    give_plan()
     r = raw.post("/xodimlar", data={"full_name": "Vali", "username": "vali", "role": "pto",
                                    "password": "vali12345", "password2": "vali12345"}, follow_redirects=False)
     assert r.status_code == 303
@@ -109,7 +113,7 @@ def test_tampered_cookie(raw):
     raw.post("/royxat", data=PW)
     uid, exp, tag, sig = raw.cookies.get("sid").split(".")
     raw.cookies.set("sid", f"{uid}.{int(exp) + 999999}.{tag}.{sig}")
-    assert raw.get("/", follow_redirects=False).status_code == 303
+    assert raw.get("/sozlamalar", follow_redirects=False).status_code == 303
 
 
 def test_login_throttle(raw):
@@ -128,7 +132,7 @@ def test_change_password_invalidates_old_sessions(raw):
                  follow_redirects=False)
     assert r.status_code == 303 and raw.get("/").status_code == 200
     raw.cookies.set("sid", old)
-    assert raw.get("/", follow_redirects=False).status_code == 303
+    assert raw.get("/sozlamalar", follow_redirects=False).status_code == 303
 
 
 def test_old_single_company_db_is_migrated(tmp_path, monkeypatch):
@@ -152,3 +156,6 @@ def test_old_single_company_db_is_migrated(tmp_path, monkeypatch):
         assert r.status_code == 303
         assert "Eski narx" in c.get("/narxlar").text
         assert "Eski firma" in c.get("/sozlamalar").text
+        # avvalgi firmaga 30 kunlik to'liq ruxsat beriladi
+        with db.connect() as con2:
+            assert con2.execute("SELECT plan FROM companies WHERE id = 1").fetchone()[0] == "firma"

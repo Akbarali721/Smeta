@@ -10,6 +10,9 @@
     <ul>{% for e in errors %}<li>{{ _(e) }}</li>{% endfor %}</ul>
   </div>
   {% endif %}
+  {% if not pro %}
+  <p class="alert warn">{{ _("Bu bo'lim PTO va Firma tariflarida ochiq.") }} <a href="/tariflar">{{ _("Tariflarni ko'rish") }}</a></p>
+  {% else %}
   <form class="form" method="post" action="/narxlar" enctype="multipart/form-data">
     <label>{{ _("Narx ro'yxati (.xlsx)") }}
       <input type="file" name="file" accept=".xlsx" required>
@@ -19,6 +22,7 @@
       <a class="btn ghost" href="/shablon/narxlar.xlsx">{{ _("Narx shablonini yuklab olish") }}</a>
     </div>
   </form>
+  {% endif %}
 </section>
 
 <section class="card">

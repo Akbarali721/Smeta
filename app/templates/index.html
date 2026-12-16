@@ -13,6 +13,9 @@
     <ul>{% for e in errors %}<li>{{ _(e) }}</li>{% endfor %}</ul>
   </div>
   {% endif %}
+  {% if not pro %}
+  <p class="alert warn">{{ _("Bu bo'lim PTO va Firma tariflarida ochiq.") }} <a href="/tariflar">{{ _("Tariflarni ko'rish") }}</a></p>
+  {% else %}
   <form class="form" method="post" action="/smeta" enctype="multipart/form-data">
     <label>{{ _("Obyekt nomi") }}
       <input name="object_name" required value="{{ object_name }}" placeholder="{{ _('Masalan: Data Center, 1-bino') }}">
@@ -25,6 +28,7 @@
       <a class="btn ghost" href="/shablon/materiallar.xlsx">{{ _("Bo'sh shablonni yuklab olish") }}</a>
     </div>
   </form>
+  {% endif %}
 </section>
 
 <section class="card">

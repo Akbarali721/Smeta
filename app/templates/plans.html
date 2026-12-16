@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Tariflar") }}{% endblock %}
+{% macro ask(kind) %}
+  {% if user and user.role != "prorab" %}
+  <form class="stack-form" method="post" action="/sorov">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input name="phone" type="tel" autocomplete="tel" required placeholder="+998 90 123 45 67" aria-label="{{ _("Telefon") }}">
+    <button type="submit">{{ _("So'rov yuborish") }}</button>
+  </form>
+  {% elif not user %}<a class="btn" href="/royxat">{{ _("Ro'yxatdan o'tish") }}</a>{% endif %}
+{% endmacro %}
+{% block content %}
+<h1>{{ _("Tariflar") }}</h1>
+<p class="muted">{{ _("Kalkulyator bepul. Smeta tekshirish va KP uchun ishingizga mos tarifni tanlang.") }}</p>
+{% if need %}<p class="alert warn">{{ _("Bu amal PTO yoki Firma tarifida ochiladi.") }}</p>{% endif %}
+{% if sent %}<p class="alert ok">{{ _("So'rovingiz qabul qilindi. Siz bilan bog'lanamiz, to'lovdan keyin tarif ochiladi.") }}</p>{% endif %}
+{% if error %}<p class="alert error">{{ _(error) }}</p>{% endif %}
+{% if pro and not admin %}<p class="alert ok">{{ _("Tarifingiz") }}: <strong>{{ _(plans.PLAN_LABELS[user.plan]) }}</strong>, {{ _("amal qilish muddati") }}: {{ user.plan_until }}</p>{% endif %}
+
+<div class="plans">
+  <section class="card plan">
+    <h2>{{ _("Bepul") }}</h2>
+    <p class="price">0 {{ _("so'm") }}</p>
+    <ul>
+      <li>{{ _("ShNK kalkulyator, ro'yxatdan o'tmasdan") }}</li>
+      <li>{{ _("Brigada narxini ShNK bilan solishtirish") }}</li>
+      <li>{{ _("Smetada nechta xato va qancha farq borligi") }}</li>
+    </ul>
+    <a class="btn ghost" href="/">{{ _("Kalkulyatorni ochish") }}</a>
+  </section>
+  <section class="card plan">
+    <h2>{{ _("Bitta smeta") }}</h2>
+    <p class="price">{{ plans.PRICE_CHECK|sum0 }} {{ _("so'm") }}</p>
+    <ul>
+      <li>{{ _("Har bir xato: qatori, sababi va farqi") }}</li>
+      <li>{{ _("Tuzatilgan Excel fayl") }}</li>
+    </ul>
+    <a class="btn" href="/tekshirish">{{ _("Smetani yuklash") }}</a>
+  </section>
+  <section class="card plan">
+    <h2>{{ _("PTO") }}</h2>
+    <p class="price">{{ plans.PRICE_PTO|sum0 }} {{ _("so'm") }} <span>/ {{ _("oy") }}</span></p>
+    <ul>
+      <li>{{ _("Cheklovsiz smeta tekshirish va tuzatish") }}</li>
+      <li>{{ _("Narx bazasi va smeta tuzish") }}</li>
+      <li>{{ _("Tijorat taklifi (KP)") }}</li>
+    </ul>
+    {{ ask("pto") }}
+  </section>
+  <section class="card plan">
+    <h2>{{ _("Firma") }}</h2>
+    <p class="price">{{ plans.PRICE_FIRMA|sum0 }} {{ _("so'm") }} <span>/ {{ _("oy") }}</span></p>
+    <ul>
+      <li>{{ _("PTO tarifidagi hamma narsa") }}</li>
+      <li>{{ _("{n} tagacha foydalanuvchi").format(n=plans.FIRMA_MAX_USERS) }}</li>
+      <li>{{ _("Xodimlarga rol berish") }}</li>
+    </ul>
+    {{ ask("firma") }}
+  </section>
+</div>
+<section class="card">
+  <h2>{{ _("Prorab uchun: Brigada hisobi") }} <span class="badge draft">{{ _("Tez orada") }}</span></h2>
+  <p>{{ _("Tabel, avans va haftalik to'lov.") }} {{ plans.PRICE_PRORAB_WEEK|sum0 }} {{ _("so'm") }} / {{ _("hafta") }} {{ _("yoki") }} {{ plans.PRICE_PRORAB_MONTH|sum0 }} {{ _("so'm") }} / {{ _("oy") }}.</p>
+</section>
+{% if contact %}<p>{{ _("Savol va to'lov uchun") }}: <strong>{{ contact }}</strong></p>{% endif %}
+{% endblock %}

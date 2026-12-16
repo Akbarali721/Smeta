@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Smeta №") }} {{ e.id }}{% endblock %}
 {% block content %}
-{% set editable = e.status != 'approved' %}
+{% set editable = e.status != 'approved' and pro %}
 <section class="card">
   <div class="head-row">
     <div>
@@ -17,13 +17,13 @@
 
   <div class="actions">
     <a class="btn" href="/smeta/{{ e.id }}/smeta.xlsx">{{ _("Smetani Excel'da yuklab olish") }}</a>
-    {% if t.status == 'calculated' %}
+    {% if t.status == 'calculated' and pro %}
     <a class="btn" href="/smeta/{{ e.id }}/kp">{{ _("Tijorat taklifi (KP) yaratish") }}</a>
     {% endif %}
-    {% if e.status == 'calculated' %}
+    {% if e.status == 'calculated' and pro %}
     <form method="post" action="/smeta/{{ e.id }}/tasdiqlash"><button class="ghost" type="submit">{{ _("Tasdiqlash") }}</button></form>
     {% endif %}
-    <form method="post" action="/smeta/{{ e.id }}/nusxa"><button class="ghost" type="submit">{{ _("Nusxa olish") }}</button></form>
+    {% if pro %}<form method="post" action="/smeta/{{ e.id }}/nusxa"><button class="ghost" type="submit">{{ _("Nusxa olish") }}</button></form>{% else %}<a href="/tariflar">{{ _("O'zgartirish va KP uchun tarif tanlang") }}</a>{% endif %}
   </div>
 </section>
 

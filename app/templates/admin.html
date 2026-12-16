@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Boshqaruv") }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ _("Yangi so'rovlar") }} ({{ requests|length }})</h1>
+  <p class="muted">{{ _("Pul kelib tushgach \"Ochish\" tugmasini bosing. Oylik tarif 30 kunga ochiladi.") }}</p>
+  {% if requests %}
+  <div class="scroll"><table class="table">
+    <thead><tr><th>{{ _("Sana") }}</th><th>{{ _("Firma nomi") }}</th><th>{{ _("Telefon") }}</th><th>{{ _("Nima so'ralgan") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for r in requests %}
+      <tr><td>{{ r.created_at }}</td><td>{{ r.company }}<div class="muted small">{{ r.full_name or r.username or "" }}</div></td><td>{{ r.phone }}</td>
+        <td>{{ _(plans.REQUEST_LABELS[r.kind]) }}{% if r.filename %}<div class="muted small">{{ r.filename }} · {{ _("farq") }} {{ r.money_diff|money }}</div>{% endif %}</td>
+        <td><div class="actions">
+          <form method="post" action="/admin/sorov/{{ r.id }}/ochish"><button type="submit">{{ _("Ochish") }}</button></form>
+          <form method="post" action="/admin/sorov/{{ r.id }}/rad"><button class="ghost" type="submit">{{ _("Rad etish") }}</button></form>
+        </div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p>{{ _("Hozircha so'rov yo'q.") }}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>{{ _("Firmalar") }} ({{ companies|length }})</h2>
+  <p class="muted">{{ _("Tarifni qo'lda belgilash: muddat bugundan hisoblanadi.") }}</p>
+  <div class="scroll"><table class="table">
+    <thead><tr><th>{{ _("Firma nomi") }}</th><th>{{ _("Ro'yxatdan o'tgan") }}</th><th class="num">{{ _("Xodimlar") }}</th><th class="num">{{ _("Tekshiruvlar") }}</th><th>{{ _("Tarif") }}</th><th>{{ _("O'zgartirish") }}</th></tr></thead>
+    <tbody>
+    {% for c in companies %}
+      {% set live = plans.is_active(c.plan, c.plan_until) %}
+      <tr><td>{{ c.name }}</td><td>{{ c.created_at }}</td><td class="num">{{ c.users }}</td><td class="num">{{ c.audits }}</td>
+        <td>{{ _(plans.PLAN_LABELS[c.plan]) }}{% if c.plan != "free" %}<div class="muted small">{{ c.plan_until }}{% if not live %} · {{ _("tugagan") }}{% endif %}</div>{% endif %}</td>
+        <td><form class="inline-form" method="post" action="/admin/firma/{{ c.id }}">
+          <select name="plan" aria-label="{{ _("Tarif") }}">{% for p in plans.PLANS %}<option value="{{ p }}" {% if p == c.plan %}selected{% endif %}>{{ _(plans.PLAN_LABELS[p]) }}</option>{% endfor %}</select>
+          <input class="days" type="number" name="days" min="1" max="3660" value="30" aria-label="{{ _("kun") }}"> {{ _("kun") }}
+          <button class="ghost" type="submit">{{ _("Saqlash") }}</button>
+        </form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

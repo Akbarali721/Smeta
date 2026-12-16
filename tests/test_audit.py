@@ -5,6 +5,8 @@ from decimal import Decimal as D
 
 import pytest
 from fastapi.testclient import TestClient
+
+from tests.helpers import give_plan
 from openpyxl import Workbook
 
 from app.i18n import RU
@@ -108,7 +110,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("SMETA_DB", str(tmp_path / "test.db"))
     from app.main import app
     with TestClient(app) as c:
+        monkeypatch.setenv("SMETA_ADMIN", "")
         c.post("/royxat", data={"company": "Test MChJ", "role": "rahbar", "username": "admin", "password": "parol12345", "password2": "parol12345"})
+        give_plan()
         yield c
 
 

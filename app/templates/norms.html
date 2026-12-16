@@ -125,6 +125,13 @@
   {% endif %}
   <p class="muted small">{{ _("Hisobga kirmagan: mashina va mexanizmlar narxi, opalubka yog'ochi, mix, sim, elektrod kabi yordamchi materiallar, transport, ustama va QQS. Normalar 2023-yildan majburiy emas, tavsiyaviy asos sifatida ishlatiladi.") }}</p>
 </section>
+{% if not user %}
+<section class="card cta no-print">
+  <h2>{{ _("Tayyor smetangiz bormi?") }}</h2>
+  <p>{{ _("Excel faylni yuklang: nechta xato va necha so'm farq borligini bepul ko'rasiz.") }}</p>
+  <div class="actions"><a class="btn" href="/tekshirish">{{ _("Smetani tekshirish") }}</a></div>
+</section>
+{% endif %}
 {% endif %}
 <script>
   // Ish turi tanlanganda odatiy qalinlikni qo'yish; metall ishlarida birlikni yashirish

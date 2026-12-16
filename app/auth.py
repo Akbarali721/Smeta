@@ -96,7 +96,8 @@ def authenticate(con: sqlite3.Connection, username: str, password: str) -> int |
 
 
 def get_user(con: sqlite3.Connection, user_id: int):
-    return con.execute("SELECT u.id, u.username, u.full_name, u.role, u.company_id, c.name AS company_name "
+    return con.execute("SELECT u.id, u.username, u.full_name, u.role, u.company_id, c.name AS company_name, "
+                       "c.plan, c.plan_until "
                        "FROM users u LEFT JOIN companies c ON c.id = u.company_id WHERE u.id = ?",
                        (user_id,)).fetchone()
 
