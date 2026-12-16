@@ -66,12 +66,12 @@ def test_roles_limit_sections(raw):
     raw.post("/royxat", data={**PW, "role": "prorab", "username": "prorab1"})
     for url in ["/tekshirish", "/smetalar", "/narxlar", "/smeta/1", "/shablon/narxlar.xlsx"]:
         r = raw.get(url, follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"] == "/", url
-    page = raw.get("/").text
+        assert r.status_code == 303 and r.headers["location"] == "/shnk", url
+    page = raw.get("/shnk").text
     assert "/tekshirish" not in page and "/narxlar" not in page
     assert raw.post("/sozlamalar", data={}).status_code == 403
     r = raw.post("/xodimlar", data={}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/"
+    assert r.status_code == 303 and r.headers["location"] == "/shnk"
 
 
 def test_companies_are_isolated(raw):
@@ -106,7 +106,7 @@ def test_staff_management(raw):
     assert r.status_code == 303
     assert raw.get("/tekshirish").status_code == 200        # PTO uchun ochiq
     r = raw.post("/xodimlar", data={}, follow_redirects=False)   # lekin xodim qo'sha olmaydi
-    assert r.status_code == 303 and r.headers["location"] == "/"
+    assert r.status_code == 303 and r.headers["location"] == "/shnk"
 
 
 def test_tampered_cookie(raw):

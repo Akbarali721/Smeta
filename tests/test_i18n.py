@@ -57,7 +57,7 @@ def test_switch_and_pages(client):
     r = client.get("/til/ru", headers={"referer": "http://testserver/narxlar"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/narxlar"
     client.cookies.set("lang", "ru")
-    for url, word in [("/", "Стоимость работ по ШНК"), ("/smetalar", "Новая смета"),
+    for url, word in [("/", "Найдите ошибку в смете"), ("/shnk", "Стоимость работ по ШНК"), ("/smetalar", "Новая смета"),
                       ("/narxlar", "База цен"), ("/sozlamalar", "Реквизиты компании")]:
         r = client.get(url)
         assert r.status_code == 200 and word in r.text, url

@@ -36,7 +36,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Smeta", lifespan=lifespan)
+app = FastAPI(title="Narxon", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 ROLE_LABELS = {"prorab": "Prorab / brigadir", "pto": "PTO / smetachi", "rahbar": "Rahbar (firma egasi)"}
 ROLE_HINTS = {
@@ -280,7 +280,8 @@ def _safe_next(target: str) -> str:
 def _login_response(request: Request, user_id: int, target: str) -> RedirectResponse:
     with db.connect() as con:
         token = auth.make_session(con, user_id)
-    response = RedirectResponse(_safe_next(target), status_code=303)
+    target = _safe_next(target)
+    response = RedirectResponse("/shnk" if target == "/" else target, status_code=303)
     response.set_cookie(auth.SESSION_COOKIE, token, max_age=auth.SESSION_DAYS * 24 * 3600,
                         httponly=True, samesite="lax", secure=_is_https(request))
     return response
@@ -306,7 +307,7 @@ async def require_login(request: Request, call_next):
         target = path + (("?" + request.url.query) if request.url.query else "")
         return RedirectResponse("/kirish?next=" + quote(target, safe=""), status_code=303)
     if not public and not allowed(request.state.user["role"], path):
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse("/shnk", status_code=303)
     if not public and plans.needs_plan(request.method, path) and not _pro(request):
         return RedirectResponse("/tariflar?kerak=1", status_code=303)
     response = await call_next(request)
@@ -348,7 +349,7 @@ def signup_submit(request: Request, company: str = Form(""), full_name: str = Fo
         company_id = db.create_company(con, company)
         user_id = auth.create_user(con, username, password, db._now(), company_id, role, full_name)
     signup_throttle.fail(ip)          # bitta IP dan soatiga 5 tadan ko'p ro'yxat bo'lmasin
-    return _login_response(request, user_id, "/tekshirish" if role == "pto" else "/")
+    return _login_response(request, user_id, "/tekshirish" if role == "pto" else "/shnk")
 
 
 @app.get("/kirish", response_class=HTMLResponse)
@@ -419,6 +420,14 @@ def _finite(d):
 
 
 @app.get("/", response_class=HTMLResponse)
+def home_page(request: Request):
+    if "code" in request.query_params:          # eski kalkulyator havolalari
+        return RedirectResponse("/shnk?" + request.url.query, status_code=307)
+    return templates.TemplateResponse(request, "home.html", {
+        "contact": plans.contact(), "norm_count": len(NORMS), "region_count": len(REGION_RATES) - 1,
+        "period": RATES_PERIOD, "norms": NORMS, "regions": list(REGION_RATES)[1:]})
+
+
 @app.get("/shnk", response_class=HTMLResponse)
 def norms_page(request: Request, region: str = DEFAULT_REGION, code: str = "", volume: str = "",
                measure: str = "m2", thickness: str = "", markup: str = "", offered: str = "",
@@ -428,7 +437,7 @@ def norms_page(request: Request, region: str = DEFAULT_REGION, code: str = "", v
          "concrete_price": concrete_price,
          "rebar_price": rebar_price, "steel_price": steel_price}
     errors, calc, norm_qty, conversion, brigade = [], None, {}, "", None
-    if code:
+    if code and "volume" in request.query_params:
         amount = _finite(parse_decimal(volume))
         vol, conversion = amount, ""
         norm = NORMS_BY_CODE.get(code)

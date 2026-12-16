@@ -3,15 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Smeta{% endblock %} — {{ _("Smeta") }}</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <title>{% block title %}Narxon{% endblock %} — Narxon</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#1f4e78">
+  <meta property="og:site_name" content="Narxon">
+  <meta property="og:title" content="{% block og_title %}{{ _("Narxon: qurilish smetasini tekshirish va ShNK narxi") }}{% endblock %}">
+  <meta property="og:description" content="{{ _("Excel smetadagi hisob xatolarini topadi, ShNK bo'yicha ish narxini hisoblaydi.") }}">
+  <meta name="description" content="{{ _("Excel smetadagi hisob xatolarini topadi, ShNK bo'yicha ish narxini hisoblaydi.") }}">
+  <meta property="og:image" content="{{ request.base_url }}static/og.png">
+  <link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
   <header class="topbar no-print">
-    <a class="brand" href="/">{{ _("Smeta") }}</a>
+    <a class="brand" href="/"><img src="/static/logo-white.svg" alt="" width="24" height="26">Narxon</a>
     {% if user %}
     <nav>
-      <a href="/">{{ _("ShNK kalkulyator") }}</a>
+      <a href="/shnk">{{ _("ShNK kalkulyator") }}</a>
       {% if can("/tekshirish") %}<a href="/tekshirish">{{ _("Smetani tekshirish") }}</a>{% endif %}
       {% if can("/smetalar") %}<a href="/smetalar">{{ _("Smetalar") }}</a>{% endif %}
       {% if can("/narxlar") %}<a href="/narxlar">{{ _("Narx bazasi") }}</a>{% endif %}
@@ -21,7 +28,7 @@
     </nav>
     {% else %}
     <nav>
-      <a href="/">{{ _("ShNK kalkulyator") }}</a>
+      <a href="/shnk">{{ _("ShNK kalkulyator") }}</a>
       <a href="/tekshirish">{{ _("Smetani tekshirish") }}</a>
       <a href="/tariflar">{{ _("Tariflar") }}</a>
     </nav>

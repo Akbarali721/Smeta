@@ -132,3 +132,25 @@ def test_labels_translated():
     for text in (*plans.PLAN_LABELS.values(), *plans.REQUEST_LABELS.values(), "Telefon raqamini to'liq kiriting",
                  "Xodim qo'shish Firma tarifida ochiladi", "Firma tarifida 5 tagacha foydalanuvchi bo'ladi"):
         assert text in RU, text
+
+
+def test_home_page(c):
+    t = html.unescape(c.get("/").text)
+    assert "Smetadagi xatoni topshirishdan oldin toping" in t and "39 000" in t
+    for f in ("favicon.svg", "logo.svg", "logo-white.svg", "og.png"):
+        assert c.get("/static/" + f).status_code == 200, f
+    r = c.get("/?code=06-01-031-03&volume=50", follow_redirects=False)
+    assert r.headers["location"] == "/shnk?code=06-01-031-03&volume=50"
+    c.post("/royxat", data=PW)
+    assert "Smetadagi xatoni" in html.unescape(c.get("/").text)
+    assert login(c, "alfa").url.path == "/shnk"
+
+
+def test_home_has_full_info_and_new_brand(c):
+    for lang, brand_line in (("uz", "Narxon haqida"), ("ru", "О Narxon")):
+        c.cookies.set("lang", lang)
+        t = html.unescape(c.get("/").text)
+        assert brand_line in t and "249 000" in t and "699 000" in t and t.count('href="/shnk?code=') == 20
+    r = c.get("/shnk?code=09-03-015-01", follow_redirects=True)
+    assert r.status_code == 200 and 'class="alert error"' not in r.text
+    assert 'value="09-03-015-01" selected' in r.text

@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}{{ _("Bosh sahifa") }}{% endblock %}
+{% block content %}
+<div class="home">
+<section class="hero">
+  <div>
+    <h1>{{ _("Smetadagi xatoni topshirishdan oldin toping") }}</h1>
+    <p class="lead">{{ _("Narxon Excel faylingizni qatorma-qator qayta hisoblaydi va xatolarni ko'rsatadi. Ish narxini ShNK bo'yicha hisoblab, brigada taklifi bilan solishtiradi.") }}</p>
+    <div class="actions">
+      <a class="btn big" href="/tekshirish">{{ _("Smetani bepul tekshirish") }}</a>
+      <a class="btn big ghost" href="/shnk">{{ _("Ish narxini hisoblash") }}</a>
+    </div>
+    <p class="muted small">{{ _("Kalkulyator uchun ro'yxatdan o'tish shart emas.") }}</p>
+  </div>
+  <figure class="sample">
+    <figcaption>{{ _("Namuna: tekshirilgan smeta") }}</figcaption>
+    <table>
+      <thead><tr><th>{{ _("Resurs") }}</th><th>{{ _("Miqdor") }}</th><th>{{ _("Summa, so'm") }}</th></tr></thead>
+      <tbody>
+        <tr><td>{{ _("Armatura A500C") }}<small>9 800 000</small></td><td>4,85 {{ _("t") }}</td><td>47 530 000</td></tr>
+        <tr class="fix"><td>{{ _("Beton B25") }}<small>950 000</small></td><td>120 {{ _("m³") }}</td><td><s>11 400 000</s><strong>114 000 000</strong></td></tr>
+        <tr><td>{{ _("G'isht M100") }}<small>1 200</small></td><td>5 000 {{ _("dona") }}</td><td>6 000 000</td></tr>
+      </tbody>
+    </table>
+    <p><strong>{{ _("1 ta xato") }}</strong> {{ _("Summa 102 600 000 so'm kam yozilgan") }}</p>
+  </figure>
+</section>
+
+<section id="haqida">
+  <h2>{{ _("Narxon haqida") }}</h2>
+  <p class="intro">{{ _("Narxon qurilish smetasi va ish narxi bilan ishlaydigan onlayn dastur. Katta smeta dasturlarining o'rnini bosmaydi: smetani qayerda tuzgan bo'lsangiz ham, uni topshirishdan oldin shu yerda tekshirasiz.") }}</p>
+  <dl class="who-for">
+    <dt>{{ _("Qayerda ishlaydi") }}</dt><dd>{{ _("Brauzerda, kompyuter va telefonda. Hech narsa o'rnatilmaydi.") }}</dd>
+    <dt>{{ _("Tillar") }}</dt><dd>{{ _("Sayt va hujjatlar o'zbek va rus tillarida.") }}</dd>
+    <dt>{{ _("Normalar manbasi") }}</dt><dd>{{ _("SRN 4.02.06 (beton va temir-beton) va SRN 4.02.09 (metall konstruksiyalar).") }}</dd>
+    <dt>{{ _("Ish haqi stavkasi") }}</dt><dd>{{ _(period) }}{% if lang == "uz" %}.{% endif %} {{ _("Har bir viloyat uchun alohida, ijtimoiy soliq bilan.") }}</dd>
+    <dt>{{ _("Qabul qilinadigan fayl") }}</dt><dd>{{ _("Excel (.xlsx), resurs usulida tuzilgan smeta.") }}</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>{{ _("Dastur nima qiladi") }}</h2>
+  <div class="features">
+    <div><h3>{{ _("Smetani tekshiradi") }}</h3>
+      <ul>
+        <li>{{ _("Miqdor × narx = summa") }}</li>
+        <li>{{ _("Norma × hajm = loyiha miqdori") }}</li>
+        <li>{{ _("ВСЕГО, ИТОГО, НДС qatorlari va foizlar") }}</li>
+        <li>{{ _("Birlik, norma kodi va tartib raqamlari") }}</li>
+      </ul>
+      <p>{{ _("Tuzatilgan Excel faylda xato kataklar sariq rangda, izohi bilan chiqadi.") }}</p>
+      <a href="/tekshirish">{{ _("Smetani tekshirish") }}</a></div>
+    <div><h3>{{ _("ShNK bo'yicha narxni hisoblaydi") }}</h3>
+      <ul>
+        <li>{{ _("Beton va metall bo'yicha {n} ta ish turi").format(n=norm_count) }}</li>
+        <li>{{ _("{n} ta hudud stavkasi").format(n=region_count) }} ({{ _(period) }})</li>
+        <li>{{ _("Hajm m², m³ yoki tonnada") }}</li>
+        <li>{{ _("Material va mehnat sarfi") }}</li>
+      </ul>
+      <p>{{ _("Brigada so'ragan narxni kiriting: dastur me'yorida yoki qimmatligini aytadi.") }}</p>
+      <a href="/shnk">{{ _("Kalkulyatorni ochish") }}</a></div>
+    <div><h3>{{ _("Smeta va KP tayyorlaydi") }}</h3>
+      <ul>
+        <li>{{ _("Excel'dagi materiallar ro'yxatidan smeta") }}</li>
+        <li>{{ _("Narxlar o'z bazangizdan olinadi") }}</li>
+        <li>{{ _("Transport, ustama va QQS") }}</li>
+        <li>{{ _("Tijorat taklifi firma rekvizitlari bilan") }}</li>
+      </ul>
+      <p>{{ _("Hujjatlar o'zbek va rus tillarida chiqadi.") }}</p>
+      <a href="/tariflar">{{ _("Tariflarni ko'rish") }}</a></div>
+  </div>
+</section>
+
+<section>
+  <h2>{{ _("Tekshiruv qanday o'tadi") }}</h2>
+  <ol class="steps">
+    <li><strong>{{ _("Excel faylni yuklaysiz") }}</strong> {{ _("Avval ro'yxatdan o'tasiz: firma nomi, login va parol kifoya.") }}</li>
+    <li><strong>{{ _("Natijani bepul ko'rasiz") }}</strong> {{ _("Nechta xato borligi va summa qanchaga farq qilishi chiqadi.") }}</li>
+    <li><strong>{{ _("Kerak bo'lsa, to'liq ro'yxatni ochasiz") }}</strong> {{ _("Har bir xatoning qatori, sababi va tuzatilgan Excel fayl: {p} so'm.").format(p=plans.PRICE_CHECK|sum0) }}</li>
+  </ol>
+</section>
+
+<section id="ishlar">
+  <h2>{{ _("Kalkulyatordagi ish turlari") }}</h2>
+  <div class="works">
+    {% for group, title in (("beton", "Beton va temir-beton"), ("metall", "Metall konstruksiyalar")) %}
+    <div><h3>{{ _(title) }}</h3>
+      <ul>{% for n in norms if n.group == group %}<li><a href="/shnk?code={{ n.code }}">{{ norm_name(n) }}</a></li>{% endfor %}</ul></div>
+    {% endfor %}
+  </div>
+  <p class="muted">{{ _("Hududlar") }}: {% for r in regions %}{{ _(r) }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  <p>{{ _("Hisobga kirmaydi: mashina va mexanizmlar, opalubka yog'ochi, mix, sim, elektrod kabi yordamchi materiallar, transport va QQS.") }}</p>
+</section>
+
+<section>
+  <h2>{{ _("Kim uchun") }}</h2>
+  <dl class="who-for">
+    <dt>{{ _("Prorab va brigadir") }}</dt><dd>{{ _("Brigada bilan narx kelishishdan oldin ShNK bo'yicha narxni biladi. Telefonda ham ishlaydi.") }}</dd>
+    <dt>{{ _("PTO va smetachi") }}</dt><dd>{{ _("Smetani topshirishdan oldin tekshiradi, tuzatilgan faylni oladi, KP tayyorlaydi.") }}</dd>
+    <dt>{{ _("Firma rahbari") }}</dt><dd>{{ _("Xodimlarni qo'shadi, ularga rol beradi va barcha smetalarni bir joyda ko'radi.") }}</dd>
+  </dl>
+</section>
+
+<section id="narx">
+  <h2>{{ _("Qancha turadi") }}</h2>
+  <dl class="who-for">
+    <dt>{{ _("Bepul") }}</dt><dd>{{ _("ShNK kalkulyator, brigada narxini solishtirish, smetadagi xatolar soni va umumiy farq.") }}</dd>
+    <dt>{{ plans.PRICE_CHECK|sum0 }} {{ _("so'm") }}</dt><dd>{{ _("Bitta smeta: barcha xatolar ro'yxati va tuzatilgan Excel fayl.") }}</dd>
+    <dt>{{ plans.PRICE_PTO|sum0 }} {{ _("so'm") }} / {{ _("oy") }}</dt><dd>{{ _("PTO: cheklovsiz tekshirish, narx bazasi, smeta va KP.") }}</dd>
+    <dt>{{ plans.PRICE_FIRMA|sum0 }} {{ _("so'm") }} / {{ _("oy") }}</dt><dd>{{ _("Firma: PTO tarifidagi hamma narsa va 5 tagacha foydalanuvchi.") }}</dd>
+  </dl>
+  <p><a href="/tariflar">{{ _("Tariflarni ko'rish") }}</a></p>
+</section>
+
+<section>
+  <h2>{{ _("Ko'p so'raladigan savollar") }}</h2>
+  <div class="faq">
+    <details><summary>{{ _("Smetani TN Qurilish yoki ABC'da tuzganman. Tekshirsa bo'ladimi?") }}</summary><p>{{ _("Uni Excel'ga (.xlsx) chiqarib yuklang. Ustunlar tartibi tanilmasa, dastur buni aytadi va pul olinmaydi.") }}</p></details>
+    <details><summary>{{ _("Tuzatilgan fayl qanday ko'rinadi?") }}</summary><p>{{ _("Bu o'zingizning Excel faylingiz: xato kataklarga to'g'ri formula yozilgan, sariq rangga bo'yalgan va oldingi qiymati izohda ko'rsatilgan.") }}</p></details>
+    <details><summary>{{ _("Qaysi fayllar mos keladi?") }}</summary><p>{{ _("Resurs usulida tuzilgan smeta, .xlsx formatida. Smeta faylning birinchi varag'ida bo'lishi kerak.") }}</p></details>
+    <details><summary>{{ _("Yuklagan smetamni boshqalar ko'radimi?") }}</summary><p>{{ _("Boshqa firmalar ko'rmaydi: har bir firmaning smetalari, narxlari va tekshiruvlari alohida saqlanadi.") }}</p></details>
+    <details><summary>{{ _("ShNK normalari majburiymi?") }}</summary><p>{{ _("2023-yildan ular tavsiyaviy. Shuning uchun natijani narx kelishishda asos sifatida ishlating, yakuniy narxni tomonlar belgilaydi.") }}</p></details>
+    <details><summary>{{ _("Dastur smetachining o'rnini bosadimi?") }}</summary><p>{{ _("Yo'q. U hisobdagi xatolarni topadi. Hajm loyihaga to'g'ri kelishini va yakuniy qarorni smetachi tekshiradi.") }}</p></details>
+    <details><summary>{{ _("Qanday to'layman?") }}</summary><p>{{ _("Tekshiruv sahifasida yoki Tariflar bo'limida telefon raqamingizni qoldirasiz. Siz bilan bog'lanamiz, to'lovdan keyin natija ochiladi.") }}</p></details>
+  </div>
+</section>
+
+<section class="closing">
+  <img src="/static/logo-white.svg" alt="" width="44" height="48">
+  <div><h2>{{ _("Smetangizni hozir tekshirib ko'ring") }}</h2>
+  {% if contact %}<p>{{ _("Savol va to'lov uchun") }}: <strong>{{ contact }}</strong></p>{% endif %}</div>
+  <a class="btn big light" href="/tekshirish">{{ _("Faylni yuklash") }}</a>
+</section>
+</div>
+{% endblock %}

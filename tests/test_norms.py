@@ -83,8 +83,8 @@ def test_area_input(client):
 
 
 def test_title_clean(client):
-    r = client.get("/")
-    assert "<title>ShNK kalkulyator — Smeta</title>" in r.text
+    r = client.get("/shnk")
+    assert "<title>ShNK kalkulyator — Narxon</title>" in r.text
 
 
 def test_brigade_quote_math():

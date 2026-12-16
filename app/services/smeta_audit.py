@@ -399,7 +399,7 @@ def build_corrected(data: bytes, result: AuditResult, tr) -> tuple[bytes, int]:
             c.fill = YELLOW
             note = tr("Tuzatildi. Avval: {old}").format(old=old if old is not None else "—")
             c.comment = Comment(note + "\n" + tr(f.msg).format(**{k: tr(v) if isinstance(v, str) else v
-                                                               for k, v in f.params.items()}), "Smeta")
+                                                               for k, v in f.params.items()}), "Narxon")
             changed += 1
     constant_summary = [r for r in result.summary_rows
                         if isinstance(ws.cell(row=r, column=result.total_col).value, (int, float))

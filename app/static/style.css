@@ -127,3 +127,65 @@ fieldset.roles legend { font-weight: 600; padding: 0 4px; }
   .card { padding: 16px; }
   .table:not(.compact):not(.doc) { display: block; overflow-x: auto; }
 }
+
+/* Logo va bosh sahifa */
+.topbar .brand { display: flex; align-items: center; gap: 10px; font-size: 20px; }
+.home section { margin: 0 0 56px; }
+.home h2 { font-size: 24px; line-height: 1.25; margin: 0 0 18px; }
+.home h3 { font-size: 17px; margin: 0 0 8px; }
+.btn.big { padding: 12px 20px; }
+.home .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; padding: 40px 0 8px; }
+.hero h1 { font-size: 42px; line-height: 1.12; letter-spacing: -.02em; margin: 0 0 16px; text-wrap: balance; }
+.hero .lead { font-size: 18px; margin: 0 0 22px; max-width: 34em; }
+.sample { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.sample figcaption { padding: 12px 18px; background: var(--accent); color: #fff; font-weight: 600; }
+.sample table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sample th { font-size: 13px; color: var(--muted); font-weight: 600; text-align: left; }
+.sample th, .sample td { padding: 11px 18px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.sample th:nth-child(n+2), .sample td:nth-child(n+2) { text-align: right; white-space: nowrap; }
+.sample td small { display: block; color: var(--muted); }
+.sample .fix td { background: #fff2c2; }
+.sample .fix small { color: #5f5636; }
+.sample s { display: block; color: var(--err-ink); }
+.sample .fix strong { font-size: 17px; }
+.sample p { margin: 0; padding: 13px 18px; }
+.sample p strong { color: var(--err-ink); margin-right: 6px; }
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; }
+.features > div { border-top: 3px solid var(--accent); padding-top: 14px; display: flex; flex-direction: column; align-items: flex-start; }
+.features ul { margin: 0; padding-left: 18px; }
+.features li { margin-bottom: 5px; }
+.features p { flex: 1; margin: 12px 0; }
+.features a { font-weight: 600; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; padding: 0; margin: 0; list-style: none; counter-reset: s; }
+.steps li { counter-increment: s; }
+.steps li::before { content: counter(s); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; background: #ffc629; color: var(--ink); font-weight: 700; margin-bottom: 10px; }
+.steps strong { display: block; font-size: 16px; margin-bottom: 4px; }
+.who-for { display: grid; grid-template-columns: 220px 1fr; margin: 0; }
+.who-for dt, .who-for dd { margin: 0; padding: 14px 0; border-top: 1px solid #d3dae4; }
+.who-for dt { font-weight: 700; }
+.faq details { border-top: 1px solid #d3dae4; }
+.faq summary { padding: 14px 0; font-weight: 600; cursor: pointer; }
+.faq p { margin: 0 0 16px; max-width: 44em; }
+.home .closing { display: flex; align-items: center; gap: 24px; background: var(--accent); color: #fff; border-radius: 10px; padding: 28px 32px; margin-bottom: 24px; }
+.closing div { flex: 1; }
+.home .closing h2, .closing p { margin: 0; }
+.btn.light { background: #fff; color: var(--accent); border-color: #fff; }
+.btn.light:hover { background: #eef4fa; }
+@media (max-width: 860px) {
+  .home section { margin-bottom: 40px; }
+  .home .hero { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 8px; }
+  .hero h1 { font-size: 31px; }
+  .hero .lead { font-size: 16px; }
+  .features, .steps { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .who-for { grid-template-columns: minmax(0, 1fr); }
+  .who-for dt { padding-bottom: 0; }
+  .who-for dd { border-top: 0; padding-top: 2px; }
+  .sample th, .sample td { padding: 10px 12px; }
+  .home .closing { flex-direction: column; align-items: flex-start; padding: 24px 20px; }
+}
+
+.home .intro { font-size: 17px; max-width: 46em; margin: 0 0 20px; }
+.works { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+.works ul { margin: 0 0 14px; padding-left: 18px; }
+.works li { margin-bottom: 7px; }
+@media (max-width: 860px) { .works { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
